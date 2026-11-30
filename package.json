@@ -1,0 +1,41 @@
+{
+  "name": "nullscape",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-based multiplayer recreation of Nullscape [DELUSIONAL DESCENSION] gameplay",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,client -c magenta,cyan \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch packages/server/src/index.ts",
+    "dev:client": "vite --config packages/client/vite.config.ts",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build --config packages/client/vite.config.ts",
+    "build:server": "node packages/server/build.mjs",
+    "start": "node packages/server/dist/server.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test",
+    "docs:content": "tsx scripts/gen-content-doc.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.19.3",
+    "pg": "^8.23.1",
+    "three": "^0.180.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "@types/three": "^0.180.0",
+    "@types/ws": "^8.18.2",
+    "concurrently": "^9.2.5",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.0",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  }
+}

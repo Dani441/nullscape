@@ -1,0 +1,71 @@
+name: CI / Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, test, build, smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests (level generation reachability, room flow, AI)
+        run: npm test
+      - name: Content docs are up to date
+        run: |
+          npm run docs:content
+          git diff --exit-code docs/CONTENT.md || (echo "::error::docs/CONTENT.md is stale — run npm run docs:content and commit" && exit 1)
+      - name: Build client and server
+        run: npm run build
+      - name: Multiplayer smoke test
+        run: |
+          PORT=8080 node packages/server/dist/server.js &
+          for i in $(seq 1 30); do curl -sf localhost:8080/health && break; sleep 0.5; done
+          node scripts/smoke.mjs ws://localhost:8080/ws
+
+  deploy:
+    name: Deploy to Render and verify
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL secret not set — skipping deploy. See docs/HOSTING.md."
+            exit 0
+          fi
+          curl -sf -X POST "$HOOK" > /dev/null
+          echo "Deploy triggered."
+      - name: Verify the new version is live
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          if [ -z "$HOOK" ] || [ -z "$URL" ]; then echo "::warning::PUBLIC_URL variable not set — skipping verification."; exit 0; fi
+          want="${GITHUB_SHA::7}"
+          for i in $(seq 1 60); do
+            got=$(curl -s "$URL/health" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+            echo "attempt $i: live=$got want=$want"
+            if [ "$got" = "$want" ]; then echo "✅ $URL is running $want"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::Deployment did not go live within 15 minutes — check the Render dashboard logs."
+          exit 1

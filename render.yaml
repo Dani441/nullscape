@@ -1,0 +1,21 @@
+# Render Blueprint — one free web service hosts the static client, the API and
+# the WebSocket game server. Deploys are triggered by GitHub Actions after all
+# checks pass (see .github/workflows/ci.yml), so auto-deploy is off here.
+services:
+  - type: web
+    name: nullscape
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Optional. Paste a Neon (or any) PostgreSQL connection string in the
+      # Render dashboard to persist profiles and leaderboards. Without it the
+      # server keeps them in memory (lost on restart).
+      - key: DATABASE_URL
+        sync: false
