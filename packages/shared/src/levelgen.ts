@@ -41,6 +41,8 @@ export interface Tile {
   /** Order in which the tile collapses (0 = first). Spawn is last. */
   collapseOrder: number;
   golden: boolean;
+  /** Path direction 0..3 (+x, +z, -x, -z). */
+  dir: number;
 }
 
 export interface Point { id: number; x: number; y: number; z: number; tile: number }
@@ -85,47 +87,71 @@ interface Template {
 
 const b = (x: number, y: number, z: number, hx: number, hy: number, hz: number) => ({ x, y: y - hy, z, hx, hy, hz });
 
+/**
+ * Tile templates, built along the +x axis (the direction the path travels) and rotated to
+ * the path direction when placed. Nullscape levels are randomly generated *paths* of tiles,
+ * with gifts lined up along them, so straight path segments dominate.
+ */
 const TEMPLATES: Template[] = [
-  { name: 'slab', weight: () => 3, build: (r) => [b(0, 0, 0, r.range(2.5, 4.5), 0.5, r.range(2.5, 4.5))] },
-  { name: 'strip', weight: () => 2.5, build: (r) => (r.chance(0.5) ? [b(0, 0, 0, r.range(4, 7), 0.4, r.range(0.8, 1.2))] : [b(0, 0, 0, r.range(0.8, 1.2), 0.4, r.range(4, 7))]) },
+  { name: 'path', weight: () => 6, build: (r) => [b(0, 0, 0, r.range(3.2, 6.5), 0.45, r.range(0.85, 1.25))] },
+  { name: 'wide_path', weight: (l) => (l >= 2 ? 1.6 : 0.6), build: (r) => [b(0, 0, 0, r.range(3.2, 5.5), 0.5, r.range(1.75, 2.1))] },
+  { name: 'slab', weight: () => 1.2, build: (r) => { const s = r.range(2.2, 3.4); return [b(0, 0, 0, s, 0.5, s)]; } },
   { name: 'stairs', weight: (l) => (l >= 2 ? 1.6 : 0.6), build: (r) => {
-      const n = r.int(3, 6); const dirX = r.chance(0.5); const sign = r.chance(0.5) ? 1 : -1;
-      const out = [];
-      for (let i = 0; i < n; i++) {
-        const off = (i - (n - 1) / 2) * 1.9 * sign;
-        out.push(b(dirX ? off : 0, i * 0.6, dirX ? 0 : off, dirX ? 0.95 : 1.4, 0.4, dirX ? 1.4 : 0.95));
-      }
+      const n = r.int(3, 5); const up = r.chance(0.5) ? 0.6 : -0.6; const out = [];
+      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 1.9, i * up, 0, 0.95, 0.4, 1.2));
       return out;
     } },
-  { name: 'islands', weight: (l) => (l >= 3 ? 1.8 : 0.4), build: (r) => {
-      const n = r.int(3, 5); const out = [b(0, 0, 0, 0.9, 0.4, 0.9)];
-      let x = 0, z = 0, y = 0;
-      for (let i = 1; i < n; i++) {
-        const a = r.range(0, Math.PI * 2); const d = r.range(2.6, 3.4);
-        x += Math.cos(a) * d; z += Math.sin(a) * d; y += r.range(-0.4, 0.5);
-        out.push(b(x, y, z, r.range(0.7, 1.0), 0.4, r.range(0.7, 1.0)));
-      }
+  { name: 'stepping_stones', weight: (l) => (l >= 3 ? 1.6 : 0.3), build: (r) => {
+      const n = r.int(3, 5); const out = []; let y = 0;
+      for (let i = 0; i < n; i++) { out.push(b((i - (n - 1) / 2) * r.range(2.7, 3.2), y, r.range(-0.6, 0.6), 0.85, 0.4, 0.85)); y += r.range(-0.4, 0.5); }
       return out;
     } },
-  { name: 'cross', weight: () => 1.5, build: (r) => { const l = r.range(3.5, 5.5); const w = r.range(0.8, 1.2); return [b(0, 0, 0, l, 0.4, w), b(0, 0, 0, w, 0.39, l)]; } },
-  { name: 'ring', weight: (l) => (l >= 4 ? 1.2 : 0.3), build: (r) => {
-      const s = r.range(3.5, 5); const w = 0.9;
-      return [b(0, 0, s, s, 0.4, w), b(0, 0, -s, s, 0.4, w), b(s, 0, 0, w, 0.39, s), b(-s, 0, 0, w, 0.39, s)];
+  { name: 'cross', weight: () => 1, build: (r) => { const l = r.range(3, 4.5); const w = r.range(0.85, 1.15); return [b(0, 0, 0, l, 0.4, w), b(0, 0, 0, w, 0.39, l)]; } },
+  { name: 'ell', weight: () => 1.1, build: (r) => { const l = r.range(3, 4.5); const w = r.range(0.85, 1.15); const s = r.chance(0.5) ? 1 : -1; return [b(0, 0, 0, l, 0.4, w), b(l - w, 0, s * (l - w), w, 0.39, l)]; } },
+  { name: 'ring', weight: (l) => (l >= 4 ? 0.9 : 0.2), build: (r) => {
+      const q = r.range(3, 4.2); const w = 0.9;
+      return [b(0, 0, q, q, 0.4, w), b(0, 0, -q, q, 0.4, w), b(q, 0, 0, w, 0.39, q), b(-q, 0, 0, w, 0.39, q)];
     } },
-  { name: 'pillars', weight: (l) => (l >= 5 ? 1.4 : 0.2), build: (r) => {
-      const out = []; const n = r.int(4, 6);
-      for (let i = 0; i < n; i++) {
-        const gx = (i % 3) - 1, gz = Math.floor(i / 3) - 0.5;
-        out.push(b(gx * 2.6, r.range(-0.6, 0.6), gz * 2.6, 0.75, 1.5, 0.75));
-      }
+  { name: 'pillars', weight: (l) => (l >= 5 ? 1.1 : 0.1), build: (r) => {
+      const n = r.int(3, 5); const out = [];
+      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 2.6, r.range(-0.6, 0.6), 0, 0.75, 1.5, 0.75));
       return out;
     } },
-  { name: 'ell', weight: () => 1.5, build: (r) => { const l = r.range(3.5, 5.5); const w = r.range(0.9, 1.3); return [b(0, 0, -l + w, l, 0.4, w), b(l - w, 0, 0, w, 0.39, l)]; } },
-  { name: 'terrace', weight: (l) => (l >= 6 ? 1.2 : 0.3), build: (r) => [
-      b(0, 0, 0, r.range(2.5, 3.5), 0.5, r.range(2.5, 3.5)),
-      b(r.range(-1.5, 1.5), 1.2, r.range(-1.5, 1.5), r.range(1, 1.6), 0.6, r.range(1, 1.6)),
+  { name: 'terrace', weight: (l) => (l >= 6 ? 0.9 : 0.2), build: (r) => [
+      b(0, 0, 0, r.range(3, 4), 0.5, r.range(1.6, 2)),
+      b(r.range(1, 2), 1.2, 0, r.range(1, 1.4), 0.6, 1.1),
     ] },
 ];
+
+/** Rotate a template box by `dir` quarter turns (keeps boxes axis-aligned). */
+function rotateBox<T extends { x: number; z: number; hx: number; hz: number }>(bx: T, dir: number): T {
+  const k = ((dir % 4) + 4) % 4;
+  if (k === 0) return bx;
+  if (k === 1) return { ...bx, x: -bx.z, z: bx.x, hx: bx.hz, hz: bx.hx };
+  if (k === 2) return { ...bx, x: -bx.x, z: -bx.z };
+  return { ...bx, x: bx.z, z: -bx.x, hx: bx.hz, hz: bx.hx };
+}
+
+const DIRS: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+/**
+ * Gift spots on a box: evenly spaced line(s) along its long axis — Nullscape gifts sit in neat
+ * rows along the path (the Scattered Gifts curse is what pushes them sideways).
+ */
+export const GIFT_SPACING = 1.7;
+function lineSpots(bx: Box): { x: number; z: number; alongX: boolean }[] {
+  const alongX = bx.hx >= bx.hz;
+  const len = 2 * (alongX ? bx.hx : bx.hz);
+  const wid = 2 * (alongX ? bx.hz : bx.hx);
+  const n = Math.max(1, Math.floor((len - 0.4) / GIFT_SPACING));
+  const lanes = wid >= 3.4 ? [-wid / 4, wid / 4] : [0];
+  const out: { x: number; z: number; alongX: boolean }[] = [];
+  for (const lane of lanes) for (let i = 0; i < n; i++) {
+    const a = (i - (n - 1) / 2) * GIFT_SPACING;
+    out.push(alongX ? { x: bx.x + a, z: bx.z + lane, alongX } : { x: bx.x + lane, z: bx.z + a, alongX });
+  }
+  return out;
+}
 
 const HIGHRISE: Template = {
   name: 'highrise', weight: () => 0, build: (r) => {
@@ -183,7 +209,7 @@ export function generateLevel(params: LevelParams): LevelLayout {
   const hasUp = (u: string) => params.upgrades.includes(u);
 
   // --- Spawn tile with beacon pedestal ---
-  const spawnTile: Tile = { id: 0, parent: -1, depth: 0, kind: 'spawn', template: 'spawn', boxes: [], cx: 0, cz: 0, top: 0, collapseOrder: 0, golden: false };
+  const spawnTile: Tile = { id: 0, parent: -1, depth: 0, kind: 'spawn', template: 'spawn', boxes: [], cx: 0, cz: 0, top: 0, collapseOrder: 0, golden: false, dir: 0 };
   tiles.push(spawnTile);
   const addBox = (tile: Tile, bx: Omit<Box, 'id' | 'tile' | 'kind'>, kind: TileKind) => {
     const box: Box = { ...bx, id: boxes.length, tile: tile.id, kind };
@@ -194,26 +220,39 @@ export function generateLevel(params: LevelParams): LevelLayout {
   addBox(spawnTile, b(0, 0, 0, 4.5, 0.6, 4.5), 'spawn');
 
   // --- Tile tree ---
-  const tileTarget = Math.min(10 + Math.floor(level * 0.9), 42) + Math.min(6, (params.playerCount - 1) * 2);
   const difficultyT = Math.min(1, (level - 1) / 24);
-  const gapFactor = 0.5 + 0.32 * difficultyT + (difficulty === 'extreme' ? 0.06 : difficulty === 'casual' ? -0.08 : 0);
+  // More tiles per level and per player (official wiki: Tiles). We grow the path until it holds
+  // enough gift spots for this level's gift count (+ Tripmines), with a cap for performance.
+  const playerScale = 1 + 0.35 * Math.min(7, params.playerCount - 1);
+  const giftTarget = Math.round(Math.min(24 + level * 3, 110) * playerScale);
+  const tripminesOn = eventActive('tripmines', level, difficulty);
+  const mineFrac = tripminesOn ? (0.1 + 0.08 * difficultyT) * (has('more_tripmines') ? 2 : 1) : 0;
+  const spotTarget = Math.round(giftTarget / (1 - mineFrac));
+  const maxTiles = 70;
+  let spotCount = 0;
+  const countSpots = (t: Tile) => t.boxes.reduce((a, bi) => a + lineSpots(boxes[bi]!).length, 0);
+  const tileTarget = maxTiles;
+    const gapFactor = 0.5 + 0.32 * difficultyT + (difficulty === 'extreme' ? 0.06 : difficulty === 'casual' ? -0.08 : 0);
   const iceOn = eventActive('ice_tiles', level, difficulty);
   const highriseOn = eventActive('highrise', level, difficulty);
   let highrises = highriseOn ? r.int(1, 2) : 0;
   let attempts = 0;
 
-  while (tiles.length < tileTarget && attempts < tileTarget * 40) {
+  while ((spotCount < spotTarget || tiles.length < 6) && tiles.length < tileTarget && attempts < 3000) {
     attempts++;
     // Prefer extending recent tiles to grow long branches, sometimes branch from anywhere.
     const parent = r.chance(0.65) ? tiles[Math.max(0, tiles.length - 1 - r.int(0, 2))]! : r.pick(tiles);
     let tpl: Template;
     if (highrises > 0 && parent.depth >= 2 && r.chance(0.25)) tpl = HIGHRISE;
     else tpl = r.weighted(TEMPLATES.map((t) => ({ item: t, w: t.weight(level) })));
-    const local = tpl.build(r);
+    // Paths mostly continue straight, sometimes turn; never double back.
+    const turn = parent.id === 0 ? r.int(0, 3) : r.weighted([{ item: 0, w: 5 }, { item: 1, w: 2 }, { item: 3, w: 2 }]);
+    const dir = (parent.dir + turn) % 4;
+    const local = tpl.build(r).map((lb) => rotateBox(lb, dir));
     const elevated = level >= 4 && tpl !== HIGHRISE && r.chance(0.12);
     const dh = elevated ? r.range(3.5, 6) : r.range(-1.8, 1.1);
-    const angle = r.range(0, Math.PI * 2);
-    const dirX = Math.cos(angle), dirZ = Math.sin(angle);
+    const [dirX, dirZ] = DIRS[dir]!;
+    const lateral = r.range(-0.6, 0.6);
     const targetGap = elevated ? r.range(1.5, 3.2) : r.range(1.2, Math.max(1.4, maxJumpReach(Math.max(0, dh)) * gapFactor));
 
     // Find the parent box closest along the direction (its far edge).
@@ -223,7 +262,7 @@ export function generateLevel(params: LevelParams): LevelLayout {
 
     // Slide the candidate along the direction until the closest gap equals targetGap.
     const place = (dist: number): Box[] => local.map((lb, i) => ({
-      ...lb, x: pBox.x + dirX * dist + lb.x, z: pBox.z + dirZ * dist + lb.z, y: baseTop + dh + lb.y,
+      ...lb, x: pBox.x + dirX * dist - dirZ * lateral + lb.x, z: pBox.z + dirZ * dist + dirX * lateral + lb.z, y: baseTop + dh + lb.y,
       id: -1 - i, tile: tiles.length, kind: 'normal' as TileKind,
     }));
     const minGapTo = (cand: Box[]) => {
@@ -256,13 +295,14 @@ export function generateLevel(params: LevelParams): LevelLayout {
     let kind: TileKind = 'normal';
     if (tpl === HIGHRISE) { kind = 'highrise'; highrises--; }
     else if (iceOn && r.chance(0.28)) kind = 'ice';
-    const tile: Tile = { id: tiles.length, parent: parent.id, depth: parent.depth + 1, kind, template: tpl.name, boxes: [], cx: 0, cz: 0, top: 0, collapseOrder: 0, golden: false };
+    const tile: Tile = { id: tiles.length, parent: parent.id, depth: parent.depth + 1, kind, template: tpl.name, boxes: [], cx: 0, cz: 0, top: 0, collapseOrder: 0, golden: false, dir };
     tiles.push(tile);
     for (const c of cand) addBox(tile, { x: c.x, y: c.y, z: c.z, hx: c.hx, hy: c.hy, hz: c.hz }, kind);
     const tb = tile.boxes.map((i) => boxes[i]!);
     tile.cx = tb.reduce((a, x) => a + x.x, 0) / tb.length;
     tile.cz = tb.reduce((a, x) => a + x.z, 0) / tb.length;
     tile.top = tileTop(tb);
+    spotCount += countSpots(tile);
 
     if (padRoute) {
       // Jump pad on the parent box near the edge facing the new tile.
@@ -282,46 +322,28 @@ export function generateLevel(params: LevelParams): LevelLayout {
   // Golden tiles (Fanny Pack).
   if (hasUp('fanny_pack')) for (const t of tiles) if (t.id !== 0 && r.chance(0.2)) t.golden = true;
 
-  // --- Gift spots ---
-  const spotsByTile: Point[][] = tiles.map(() => []);
+  // --- Gifts in lines along each tile; Tripmines take some slots in those lines ---
+  const scatter = has('scattered_gifts');
+  const gifts: Point[] = [];
+  const tripmines: Point[] = [];
   for (const t of tiles) {
     if (t.id === 0) continue;
     for (const bi of t.boxes) {
       const bx = boxes[bi]!;
-      const nx = Math.max(1, Math.floor((bx.hx * 2) / 1.7));
-      const nz = Math.max(1, Math.floor((bx.hz * 2) / 1.7));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-        const x = bx.x - bx.hx + (bx.hx * 2) * ((i + 0.5) / nx);
-        const z = bx.z - bx.hz + (bx.hz * 2) * ((j + 0.5) / nz);
-        // Skip spots covered by a higher box of the same tile.
-        const covered = t.boxes.some((oi) => { const o = boxes[oi]!; return o !== bx && o.y + o.hy > bx.y + bx.hy && Math.abs(o.x - x) < o.hx && Math.abs(o.z - z) < o.hz; });
-        if (!covered) spotsByTile[t.id]!.push({ id: 0, x, y: bx.y + bx.hy + 0.55, z, tile: t.id });
+      const top = bx.y + bx.hy;
+      for (const sp of lineSpots(bx)) {
+        // Skip spots under a higher box of the same tile.
+        if (t.boxes.some((oi) => { const o = boxes[oi]!; return o !== bx && o.y + o.hy > top && Math.abs(o.x - sp.x) < o.hx && Math.abs(o.z - sp.z) < o.hz; })) continue;
+        let x = sp.x, z = sp.z;
+        // Scattered Gifts: sideways offset (~2 studs), forward spacing unchanged, clamped to the tile.
+        if (scatter) {
+          const off = r.range(-0.6, 0.6);
+          if (sp.alongX) z = clamp(z + off, bx.z - bx.hz + 0.3, bx.z + bx.hz - 0.3);
+          else x = clamp(x + off, bx.x - bx.hx + 0.3, bx.x + bx.hx - 0.3);
+        }
+        if (mineFrac > 0 && t.depth > 1 && r.chance(mineFrac)) tripmines.push({ id: tripmines.length, x, y: top + 0.25, z, tile: t.id });
+        else gifts.push({ id: gifts.length, x, y: top + 0.55, z, tile: t.id });
       }
-    }
-    r.shuffle(spotsByTile[t.id]!);
-  }
-  const scatter = has('scattered_gifts');
-  const playerScale = 1 + 0.2 * Math.min(7, params.playerCount - 1);
-  let giftTarget = Math.round(Math.min(16 + level * 1.4, 64) * playerScale);
-  const tripminesOn = eventActive('tripmines', level, difficulty);
-  let mineTarget = tripminesOn ? Math.round(giftTarget * (0.12 + 0.1 * difficultyT) * (has('more_tripmines') ? 2 : 1)) : 0;
-  if (has('more_tripmines')) giftTarget = Math.round(giftTarget * 0.85);
-  const gifts: Point[] = [];
-  const tripmines: Point[] = [];
-  // Round-robin across tiles so gifts spread over the whole map.
-  const tileOrder = r.shuffle(tiles.slice(1).map((t) => t.id));
-  let progress = true;
-  while ((gifts.length < giftTarget || tripmines.length < mineTarget) && progress) {
-    progress = false;
-    for (const tid of tileOrder) {
-      const spot = spotsByTile[tid]!.pop();
-      if (!spot) continue;
-      progress = true;
-      const s = { ...spot };
-      if (scatter) { const box = findSupportBox(boxes, s.x, s.z, s.y); if (box) { s.x = clamp(s.x + r.range(-0.7, 0.7), box.x - box.hx + 0.3, box.x + box.hx - 0.3); s.z = clamp(s.z + r.range(-0.7, 0.7), box.z - box.hz + 0.3, box.z + box.hz - 0.3); } }
-      if (tripmines.length < mineTarget && r.chance(mineTarget / (giftTarget + mineTarget)) && tiles[tid]!.depth > 1) tripmines.push({ ...s, id: tripmines.length, y: s.y - 0.3 });
-      else if (gifts.length < giftTarget) gifts.push({ ...s, id: gifts.length });
-      if (gifts.length >= giftTarget && tripmines.length >= mineTarget) break;
     }
   }
 

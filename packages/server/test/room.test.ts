@@ -65,11 +65,11 @@ describe('Room', () => {
     p.pos = [g0.x, g0.y - 0.5, g0.z];
     room.handle(p, { t: 'gold', id: g0.id });
     room.handle(p, { t: 'gold', id: g0.id });
-    expect(room.run!.gold).toBe(5);
+    expect(room.run!.gold).toBe(1);
     // Too far away is rejected.
     p.pos = [999, 0, 999];
     room.handle(p, { t: 'gold', id: L.layout.gifts[1]!.id });
-    expect(room.run!.gold).toBe(5);
+    expect(room.run!.gold).toBe(1);
     // Enter the beacon.
     const b = L.layout.beacon; p.pos = [b.x, b.y + 0.5, b.z];
     room.handle(p, { t: 'beacon' });

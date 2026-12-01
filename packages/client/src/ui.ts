@@ -14,6 +14,10 @@ import { ACTION_LABEL, DEFAULT_KEYS, keyLabel, saveSettings, settings, type Acti
 import type { Game } from './game/game';
 import { autoQuality } from './game/renderer';
 
+declare const __BUILD__: { sha: string; subject: string; builtAt: string };
+export const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : { sha: 'dev', subject: '', builtAt: '' };
+let serverBuild: { version: string; subject?: string } | null = null;
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -91,7 +95,23 @@ export class UI {
         <div class="row" style="margin-top:14px">${status}<span class="tag gold">${app.profile.tripcoins.toFixed(2)} TRIPCOINS</span></div>
       </div>
       <div class="panel">${this.menuPanel()}</div>
-    </div><div class="footer">Fan-made recreation · original assets · not affiliated with the Nullscape team or Roblox</div>`;
+    </div><div class="footer">Fan-made recreation · original assets · not affiliated with the Nullscape team or Roblox</div>${this.buildBadge()}`;
+  }
+
+  private buildBadge(): string {
+    const s = serverBuild;
+    const match = s && s.version === BUILD.sha;
+    const server = !s ? '<span class="dim">server: checking…</span>'
+      : match ? '<span class="ok">server ✓ same build</span>'
+      : `<span class="warn">server is on ${esc(s.version)} — refresh the page</span>`;
+    return `<div class="build"><b>Fix ${esc(BUILD.sha)}</b>${BUILD.subject ? ` · ${esc(BUILD.subject)}` : ''}<br>${server}</div>`;
+  }
+
+  checkServerBuild() {
+    fetch(`${import.meta.env.VITE_SERVER_URL ?? ''}/health`, { cache: 'no-store' }).then((r) => r.json()).then((h: { version: string; subject?: string }) => {
+      serverBuild = h;
+      const el = this.screenEl.querySelector('.build'); if (el) el.outerHTML = this.buildBadge();
+    }).catch(() => {});
   }
 
   private menuPanel(): string {

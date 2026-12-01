@@ -41,6 +41,7 @@ export class Game {
   private collapse: { startAt: number; speed: number } | null = null;
   private beaconOpen = false;
   private startAt = 0;
+  private loadedAt = 0;
   private remaining = 0;
   private pendingGifts = new Map<number, number>();
   private pendingGold = new Set<number>();
@@ -63,11 +64,36 @@ export class Game {
   private camTarget = new THREE.Vector3();
   private lastPos = new THREE.Vector3();
   private fakeCountJitter = 0;
+  private giftArrow: THREE.Mesh;
 
   constructor(canvas: HTMLCanvasElement) {
     this.r = new Renderer(canvas);
     this.fx = new Fx(this.r.scene);
     this.enemies = new EnemyView(this.r.scene);
+    // Gift Arrow: white arrow pointing at the nearest gift once 80% are collected, or always with Radar.
+    const geo = new THREE.ConeGeometry(0.28, 0.9, 12); geo.rotateX(Math.PI / 2);
+    this.giftArrow = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 }));
+    this.giftArrow.renderOrder = 30; this.giftArrow.visible = false;
+    this.r.scene.add(this.giftArrow);
+  }
+
+  private updateGiftArrow(playing: boolean) {
+    const L = this.layout; const lv = this.level;
+    this.giftArrow.visible = false;
+    if (!L || !lv || !playing || this.collapse) return;
+    const total = L.gifts.length; const remaining = this.remaining;
+    const radar = (app.run?.upgrades ?? []).includes('radar');
+    if (!radar && (total - remaining) / Math.max(1, total) < 0.8) return;
+    let best: { x: number; y: number; z: number } | null = null; let bd = Infinity;
+    for (const g of L.gifts) {
+      if (lv.isGiftHidden(g.id)) continue;
+      const d = Math.hypot(g.x - this.me.pos.x, g.y - this.me.pos.y, g.z - this.me.pos.z);
+      if (d < bd) { bd = d; best = g; }
+    }
+    if (!best) return;
+    this.giftArrow.visible = true;
+    this.giftArrow.position.set(this.me.pos.x, this.me.pos.y + 2.7, this.me.pos.z);
+    this.giftArrow.lookAt(best.x, best.y, best.z);
   }
 
   async init() {
@@ -146,6 +172,7 @@ export class Game {
     this.r.setTheme(layout.theme);
     this.physics.setBoxes(layout.boxes);
     this.startAt = m.startAt;
+    this.loadedAt = performance.now();
     this.collapse = null; this.beaconOpen = false; this.passageBoxes = []; this.removedPads.clear();
     for (const id of m.collected) this.level.hideGift(id);
     this.remaining = layout.gifts.length - m.collected.length;
@@ -268,8 +295,9 @@ export class Game {
       if (expired.length) { this.physics.removeBoxes(expired.map((b) => b.id)); this.passageBoxes = this.passageBoxes.filter((b) => !expired.includes(b)); }
 
       const inBeacon = !!meInfo?.inBeacon;
-      const playing = now >= this.startAt && !this.me.dead && !inBeacon && app.lobby?.phase !== 'intermission';
-      this.me.frozen = now < this.startAt;
+      // Countdown freeze; capped so a bad clock offset can never lock movement.
+      this.me.frozen = now < this.startAt && this.startAt - now < 6 && performance.now() - this.loadedAt < 6000;
+      const playing = !this.me.frozen && !this.me.dead && !inBeacon && app.lobby?.phase !== 'intermission';
       if (playing || this.me.frozen) {
         this.me.update(dt, {
           cls: meInfo?.cls ?? 'charger', upgrades: meInfo?.cls === 'prisoner' ? [] : app.run?.upgrades ?? [], curses: [...(app.run?.curses ?? []), ...(app.run?.tempCurses ?? [])], layout: L,
@@ -278,6 +306,7 @@ export class Game {
         });
       }
       if (!playing) this.hud.prompt = '';
+      this.updateGiftArrow(playing);
       if (playing) {
         this.checkPickups(now);
         this.checkBeacon(L);
@@ -316,7 +345,7 @@ export class Game {
       this.enemies.viewTarget = this.spectateTarget();
       const radarOn = now < this.radarUntil; const up = app.run?.upgrades ?? []; const chanceRadar = now < this.chanceRadarUntil;
       this.enemies.update(renderT, dt, radarOn && (up.includes('radar_enemies') || chanceRadar));
-      this.level.setRadar({ gifts: radarOn, altars: radarOn && (up.includes('radar_altars') || chanceRadar), mines: radarOn && (up.includes('radar_tripmines') || chanceRadar) });
+      this.level.setRadar({ gifts: chanceRadar, altars: radarOn && (up.includes('radar_altars') || chanceRadar), mines: radarOn && (up.includes('radar_tripmines') || chanceRadar) });
       this.updateCamera(dt, inBeacon);
       this.updateRadar(dt, now);
     }
@@ -350,7 +379,7 @@ export class Game {
     this.camTarget.lerp(focus, Math.min(1, dt * 18));
     if (this.camTarget.distanceTo(focus) > 6) this.camTarget.copy(focus);
     const dist = 7.5;
-    const dir = new THREE.Vector3(Math.sin(this.me.camYaw) * Math.cos(this.me.camPitch), -Math.sin(this.me.camPitch), Math.cos(this.me.camYaw) * Math.cos(this.me.camPitch));
+    const dir = new THREE.Vector3(Math.sin(this.me.camYaw) * Math.cos(this.me.camPitch), Math.sin(this.me.camPitch), Math.cos(this.me.camYaw) * Math.cos(this.me.camPitch));
     let d = dist;
     const hit = this.physics.raycast(this.camTarget, dir.clone().multiplyScalar(-1), dist);
     if (hit) d = Math.max(1.2, hit.toi - 0.3);

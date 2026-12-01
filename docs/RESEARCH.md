@@ -37,7 +37,7 @@ Sources: Roblox Wiki, NamuWiki/Others, official wiki: Beacon, Tiles; Gamezebo ho
 |---|---|---|
 | Gifts | Required to open the beacon. Each grants 1 XP and 0.15 Tripcoins at level end. | ✅ Same values. |
 | Golden Gifts | Collected during collapse; spent on upgrades (and some altars). | ✅ Team-shared pool. |
-| Golden Gift value | **Undocumented.** | 5 per Golden Gift × yield multiplier (tuned so level-3 upgrades at 75–80 are affordable, Shield at 4000 around level 15). |
+| Golden Gift value | 1 each × the Golden Gift multiplier (NamuWiki). | ✅ |
 | Gift yield | Business License +25 %/stack, LAP 2 +25 %, Greed ×2, Altar of Curses, etc. | `goldYield()` in `rules.ts`. |
 | Tripcoins | Lobby currency for classes and cosmetics, paid per level only if someone beaconed. Casual ×0.8, Extreme ×1.5. | ✅ Persisted per guest profile (Postgres or memory). Cosmetics not implemented. |
 | Upgrade price scaling | `ceil(base × √players)`, ÷1.125 in Party+, ×1.15 on Extreme. | ✅ (Party+ mode not implemented). |
@@ -72,8 +72,14 @@ All rows implemented. Casual's per-item cheaper prices are only partly documente
 
 ## 5. Levels and tiles
 
-- **Generation** — deterministic from a server seed; tiles are clusters of boxes from templates (slab,
-  strip, stairs, islands, cross, ring, pillars, L-shape, terrace, highrise tower). Every tile hangs off a
+- **Generation** — levels are randomly generated *paths* (Roblox Wiki, NamuWiki). Deterministic from a
+  server seed: path segments mostly continue straight and sometimes turn, with junction tiles (slab,
+  wide path, stairs, stepping stones, cross, ring, pillars, L-shape, terrace, highrise tower). The path
+  grows until it holds the level's gift count, so maps get larger with level and player count.
+- **Gifts in lines** — gifts sit in evenly spaced rows along each tile's long axis (two rows on wide
+  tiles); Tripmines take some slots in those rows. Scattered Gifts shifts gifts ~2 studs sideways
+  without changing their spacing (official wiki: Scattered Gifts).
+- **Gift Arrow** — a white arrow points at the nearest gift after 80% are collected, or always with Radar. Every tile hangs off a
   parent with a gap sized to a fraction of the computed jump reach that grows with level; elevated routes
   use jump pads. `analyzeReachability` proves every gift, altar and the spawn are mutually reachable
   (tested over 600 generated levels in CI).

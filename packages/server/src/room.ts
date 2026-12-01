@@ -62,6 +62,7 @@ export class Player implements SimPlayer {
   airborneSince = 0;
   lastStateAt = 0;
   lastSeq = -1;
+  rejects = 0;
   statue: Vec3 | null = null;
   glider = false;
   hook: Vec3 | null = null;
@@ -253,11 +254,15 @@ export class Room {
     // Anti-cheat: reject impossible displacement (generous to allow pads/charges/latency).
     const dt = Math.max(0.03, t - (p.lastStateAt || t));
     const d = Math.hypot(m.p[0] - p.pos[0], m.p[2] - p.pos[2]);
-    const maxSpeed = 70;
-    if (p.lastStateAt && d > maxSpeed * dt + 3 && !(p.statue && Math.hypot(m.p[0] - p.statue[0], m.p[2] - p.statue[2]) < 3)) {
+    const maxSpeed = 90;
+    // Reject impossible jumps, but never more than 3 times in a row: a stale server-side position must
+    // never be able to freeze a player in place — after that the server resyncs to the client.
+    if (p.lastStateAt && d > maxSpeed * dt + 6 && p.rejects < 3 && !(p.statue && Math.hypot(m.p[0] - p.statue[0], m.p[2] - p.statue[2]) < 3)) {
+      p.rejects++;
       this.send(p, { t: 'fx', kind: 'correct', data: { p: p.pos } });
       return;
     }
+    p.rejects = 0;
     p.lastStateAt = t;
     p.pos = m.p; p.vel = m.v; p.yaw = m.yaw; p.anim = m.anim; p.grounded = m.grounded;
     if (p.moving && !m.moving) p.stillSince = t;
@@ -609,7 +614,7 @@ export class Room {
     // Fanny Pack golden tiles.
     if (pos.tile >= 0 && L.layout.tiles[pos.tile]?.golden && !L.goldenPaid.has(pos.tile)) {
       const all = L.layout.gifts.filter((g) => g.tile === pos!.tile).every((g) => L.goldTaken.has(g.id));
-      if (all) { L.goldenPaid.add(pos.tile); const bonus = value * 6; r.gold += bonus; this.toast(`Golden tile cleared +${Math.round(bonus)}`, 'good'); }
+      if (all) { L.goldenPaid.add(pos.tile); const n = L.layout.gifts.filter((g) => g.tile === pos!.tile).length; const bonus = 2 * n * value; r.gold += bonus; this.toast(`Golden tile cleared +${Math.round(bonus)}`, 'good'); }
     }
     // LAP 2: beacon opens after 40% of Golden Gifts.
     if (!L.beaconOpen && L.goldTaken.size >= Math.ceil(L.layout.gifts.length * 0.4)) { L.beaconOpen = true; this.toast('The beacon opens', 'good'); this.broadcast({ t: 'fx', kind: 'beaconOpen', data: {} }); }

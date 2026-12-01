@@ -33,7 +33,7 @@ button { font-family: var(--font); cursor: pointer; }
 .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l)); background: radial-gradient(ellipse at 50% 120%, rgba(123, 92, 255, 0.18), transparent 60%), rgba(4, 3, 10, 0.55); overflow-y: auto; }
 .menu { width: min(980px, 100%); display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 24px; align-items: start; }
 @media (max-width: 760px) { .menu { grid-template-columns: 1fr; } }
-.title { font-weight: 700; font-size: clamp(36px, 6vw, 62px); letter-spacing: 0.08em; line-height: 0.95; margin: 0; text-shadow: 0 0 24px rgba(180, 140, 255, 0.55), 3px 0 rgba(255, 79, 216, 0.35), -3px 0 rgba(46, 197, 255, 0.35); animation: flicker 6s infinite; }
+.title { font-weight: 700; font-size: clamp(32px, 4.4vw, 54px); letter-spacing: 0.08em; line-height: 0.95; margin: 0; text-shadow: 0 0 24px rgba(180, 140, 255, 0.55), 3px 0 rgba(255, 79, 216, 0.35), -3px 0 rgba(46, 197, 255, 0.35); animation: flicker 6s infinite; }
 .subtitle { font-family: var(--mono); color: var(--accent); letter-spacing: 0.32em; font-size: 12px; margin: 10px 0 26px; }
 @keyframes flicker { 0%, 92%, 100% { opacity: 1; transform: none; } 93% { opacity: 0.6; transform: translateX(2px); } 95% { opacity: 1; transform: translateX(-2px); } }
 .stack { display: flex; flex-direction: column; gap: 10px; }
@@ -77,6 +77,11 @@ input[type=range] { width: 160px; accent-color: var(--accent); }
 .kbd { font-family: var(--mono); min-width: 84px; text-align: center; }
 table.lb { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.lb td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.build { position: absolute; left: calc(12px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--dim); text-align: left; pointer-events: none; max-width: 55vw; }
+.build b { color: var(--text); }
+.build .ok { color: var(--good); }
+.build .warn { color: var(--gold); }
+@media (max-width: 760px) { .footer { display: none; } }
 .footer { position: absolute; bottom: calc(10px + var(--safe-b)); left: 0; right: 0; text-align: center; font-size: 11px; color: var(--dim); font-family: var(--mono); pointer-events: none; }
 
 /* ---------- HUD ---------- */

@@ -10,7 +10,7 @@ export const COLLAPSE = {
 
 export function collapseSpeed(curses: string[]): number {
   let s = 1;
-  if (curses.includes('fragile_gifts')) s *= 1.6;
+  if (curses.includes('fragile_gifts')) s *= 2;
   if (curses.includes('lap_2')) s *= 0.7;
   return s;
 }
@@ -62,7 +62,7 @@ export function dist3(a: [number, number, number] | { x: number; y: number; z: n
 }
 
 export const THEMES = [
-  { name: 'Null', sky: 0x07060f, fog: 0x120c26, tile: 0x1b1730, edge: 0x7b5cff, gift: 0x111111, accent: 0xb48cff },
+  { name: 'Null', sky: 0x07060f, fog: 0x120c26, tile: 0x1b1730, edge: 0x7b5cff, gift: 0x3a1f7a, accent: 0xb48cff },
   { name: 'Ember', sky: 0x0d0505, fog: 0x2a0d0a, tile: 0x2a1614, edge: 0xff6a3d, gift: 0x170808, accent: 0xffa14d },
   { name: 'Abyss', sky: 0x020812, fog: 0x06203a, tile: 0x10223a, edge: 0x2ec5ff, gift: 0x06121d, accent: 0x6fe3ff },
   { name: 'Bloom', sky: 0x0c0610, fog: 0x2b0f2c, tile: 0x2a1530, edge: 0xff4fd8, gift: 0x16061a, accent: 0xff9be9 },

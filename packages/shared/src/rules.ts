@@ -103,7 +103,7 @@ export function goldYield(ctx: YieldContext): number {
   let m = 1;
   m += 0.25 * ctx.upgrades.filter((u) => u === 'business_license').length;
   if (ctx.curses.includes('lap_2')) m += 0.25;
-  if (ctx.curses.includes('fragile_gifts')) m += 0.25;
+  if (ctx.curses.includes('fragile_gifts')) m += 0.75;
   m += ctx.temporaryYield;
   m *= Math.pow(2, ctx.greed);
   if (ctx.cls === 'prisoner') m *= 1.25;

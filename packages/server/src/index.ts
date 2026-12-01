@@ -19,7 +19,9 @@ import { createStore, type Store } from './persistence';
 const PORT = Number(process.env.PORT ?? 8080);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIR = process.env.CLIENT_DIR ?? [path.resolve(here, '../../client/dist'), path.resolve(here, '../client')].find((d) => fs.existsSync(path.join(d, 'index.html'))) ?? '';
-const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? process.env.GIT_SHA?.slice(0, 7) ?? 'dev';
+declare const __BUILD__: { sha: string; subject: string; builtAt: string } | undefined;
+const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : { sha: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? 'dev', subject: 'development', builtAt: '' };
+const VERSION = BUILD.sha;
 
 const rooms = new Map<string, Room>();
 const sessions = new Map<string, { player: Player; room: Room | null }>(); // `${token}:${tab}` -> session
@@ -69,7 +71,7 @@ const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
-  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, version: VERSION, rooms: rooms.size, players: sessions.size, store: store?.kind })); return; }
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, version: VERSION, subject: BUILD.subject, builtAt: BUILD.builtAt, rooms: rooms.size, players: sessions.size, store: store?.kind })); return; }
   if (url.pathname === '/api/lobbies') {
     const list = [...rooms.values()].filter((r) => !r.isPrivate && r.isJoinable()).map((r) => ({ code: r.code, players: r.players.size, max: MAX_PLAYERS, phase: r.phase, level: r.run?.level ?? 0, difficulty: r.difficulty }));
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(list)); return;

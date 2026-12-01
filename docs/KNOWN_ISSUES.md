@@ -14,6 +14,19 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Fixed 1 Dec 2026 (second pass)
+
+- **Camera was under the map:** the camera's vertical angle was inverted, so it sat below the player
+  looking up through the platforms and got jammed against the floor — the view looked frozen.
+- **Movement could never be frozen by the server:** the anti-cheat now resyncs to the client after
+  3 rejected updates instead of snapping the player back forever; the start-of-level countdown freeze
+  is capped so a bad clock can't lock movement.
+- **Levels are paths with gifts in straight lines** (was: scattered gift grid on random blobs).
+- Golden Gift = 1 (was 5), Fragile Gifts = +75% yield and 2× collapse speed, Fanny Pack bonus =
+  2 × gifts on the tile × yield, Gift Arrow after 80% / with Radar.
+- **Build ID ("Fix …") shown bottom-left on the home screen**, with a check that the server runs the
+  same build.
+
 ## Fixed 1 Dec 2026
 
 - **Players couldn't move / multiplayer broke when two players used the same browser** (two tabs,

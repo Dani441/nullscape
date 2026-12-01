@@ -41,8 +41,8 @@ export const NET = {
 
 export const GIFT = {
   pickupRadius: 1.1,
-  /** Value of one Golden Gift before yield multipliers (undocumented; tuned). */
-  goldValue: 5,
+  /** One Golden Gift is worth 1 before the yield multiplier (NamuWiki: Golden Gifts). */
+  goldValue: 1,
   tripcoinsPerGift: 0.15,
 };
 

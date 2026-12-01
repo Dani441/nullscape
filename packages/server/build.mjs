@@ -1,6 +1,7 @@
 // Bundles the server (and the shared package it imports) into a single ESM file.
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import { buildInfo } from '../../scripts/buildinfo.mjs';
 
 const shared = fileURLToPath(new URL('../shared/src', import.meta.url));
 
@@ -14,6 +15,7 @@ await build({
   sourcemap: true,
   packages: 'external',
   alias: { '@shared': shared },
+  define: { __BUILD__: JSON.stringify(buildInfo()) },
   banner: { js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
   logLevel: 'info',
 });

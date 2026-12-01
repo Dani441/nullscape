@@ -12,7 +12,7 @@ export const CURSES: CurseDef[] = [
   { id: 'lower_gravity', name: 'Lower Gravity', greater: false, minLevel: 3, maxStack: 1, status: 'implemented',
     description: 'Gravity is lower.', notes: 'Gravity ×0.7.', sources: [S.gzHowTo] },
   { id: 'fragile_gifts', name: 'Fragile Gifts', greater: false, minLevel: 5, maxStack: 1, status: 'implemented',
-    description: 'More Golden Gifts, but the collapse is much faster.', notes: 'Gold yield ×1.25, collapse speed ×1.6.', sources: [S.gzHowTo, S.gzCurseTier] },
+    description: '+75% Golden Gift yield, but the collapse is twice as fast.', sources: [S.gzHowTo, S.gzCurseTier, { label: 'Official wiki: Gold Gifts', url: 'https://nullscape.wiki/wiki/Gold_Gift' }] },
   { id: 'fake_count', name: 'Fake Count', greater: false, minLevel: 5, maxStack: 1, status: 'implemented',
     description: 'The gift counter lies.', notes: 'HUD shows a jittered remaining count until under 3 gifts remain.', sources: [S.gzHowTo] },
   { id: 'beacon_mirage', name: 'Beacon Mirage', greater: false, minLevel: 25, maxStack: 1, status: 'implemented',

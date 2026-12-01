@@ -62,6 +62,8 @@ async function boot() {
   if (new URLSearchParams(location.search).has('debug')) (window as unknown as Record<string, unknown>).__ns = { game, net, app, input };
   net.connect();
   ui.render();
+  ui.checkServerBuild();
+  net.on((m) => { if (m.t === 'welcome') ui.checkServerBuild(); });
 
   let last = performance.now();
   const loop = (t: number) => {
