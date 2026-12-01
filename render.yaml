@@ -1,6 +1,6 @@
 # Render Blueprint — one free web service hosts the static client, the API and
-# the WebSocket game server. Deploys are triggered by GitHub Actions after all
-# checks pass (see .github/workflows/ci.yml), so auto-deploy is off here.
+# the WebSocket game server. Render auto-deploys every push to main once the
+# GitHub Actions checks pass (autoDeployTrigger: checksPass).
 services:
   - type: web
     name: nullscape
@@ -10,7 +10,7 @@ services:
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /health
-    autoDeployTrigger: off
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_VERSION
         value: "22"
