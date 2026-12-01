@@ -104,7 +104,7 @@ export class LocalPlayer {
     const wishLen = Math.min(1, wish.length());
     if (wishLen > 0.01) wish.normalize();
     const moving = wishLen > 0.1;
-    if (moving && !this.charging) this.facing = lerpAngle(this.facing, Math.atan2(wish.x, wish.z), Math.min(1, dt * 14));
+    if (moving && !this.charging) this.facing = lerpAngle(this.facing, Math.atan2(wish.x, wish.z), Math.min(1, dt * 22));
     const facingVec = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
     const aimVec = moving ? wish.clone() : fwd.clone();
 
@@ -246,13 +246,15 @@ export class LocalPlayer {
         const k = this.charging || has('matrix_tetrahedron') ? 1 : Math.min(1, dt * 3);
         this.vel.x += (target.x - this.vel.x) * k; this.vel.z += (target.z - this.vel.z) * k;
       } else {
-        const accel = this.grounded ? (onIce ? (has('ice_skates') ? MOVE.iceAccel * 3 : MOVE.iceAccel) : (moving ? MOVE.groundAccel : MOVE.groundDecel)) : (has('grace_wings') ? MOVE.graceWingsAirAccel : MOVE.airAccel);
+        const iceDecel = has('ice_skates') ? MOVE.iceDecel * 4 : MOVE.iceDecel;
+        const iceAccel = has('ice_skates') ? MOVE.iceAccel * 3 : MOVE.iceAccel;
+        const accel = this.grounded
+          ? (onIce ? (moving ? iceAccel : iceDecel) : (moving ? MOVE.groundAccel : MOVE.groundDecel))
+          : (moving ? (has('grace_wings') ? MOVE.graceWingsAirAccel : MOVE.airAccel) : MOVE.airBrake);
         const dx = target.x - this.vel.x, dz = target.z - this.vel.z;
         const dl = Math.hypot(dx, dz);
         const maxStep = accel * dt;
-        // In the air, never brake momentum above the target speed unless steering against it.
-        if (!this.grounded && !moving) { /* keep momentum */ }
-        else if (dl <= maxStep) { this.vel.x = target.x; this.vel.z = target.z; }
+        if (dl <= maxStep) { this.vel.x = target.x; this.vel.z = target.z; }
         else { this.vel.x += (dx / dl) * maxStep; this.vel.z += (dz / dl) * maxStep; }
       }
 

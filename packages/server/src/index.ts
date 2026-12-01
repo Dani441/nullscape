@@ -22,7 +22,7 @@ const CLIENT_DIR = process.env.CLIENT_DIR ?? [path.resolve(here, '../../client/d
 const VERSION = process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? process.env.GIT_SHA?.slice(0, 7) ?? 'dev';
 
 const rooms = new Map<string, Room>();
-const sessions = new Map<string, { player: Player; room: Room | null }>(); // token -> session
+const sessions = new Map<string, { player: Player; room: Room | null }>(); // `${token}:${tab}` -> session
 const profiles = new Map<string, Profile>();
 let store: Store;
 
@@ -52,7 +52,7 @@ function makeRoom(isPrivate: boolean, difficulty: Difficulty): Room {
         if (rw.runEnded) { p.stats.runs++; p.stats.bestLevel = Math.max(p.stats.bestLevel, rw.runEnded); }
         if (p.stats.levelsStandard >= 25 && !p.unlocked.includes('wanted')) { p.unlocked.push('wanted'); p.achievements.push('Unlocked Wanted'); }
         if (p.stats.levelsExtreme >= 25 && !p.unlocked.includes('prisoner')) { p.unlocked.push('prisoner'); p.achievements.push('Unlocked Prisoner'); }
-        const s = sessions.get(token); if (s) send(s.player.ws, { t: 'profile', profile: p });
+        for (const s of sessions.values()) if (s.player.token === token) send(s.player.ws, { t: 'profile', profile: p });
         void saveProfile(token);
       });
     },
@@ -93,6 +93,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 wss.on('connection', (ws) => {
   let session: { player: Player; room: Room | null } | null = null;
   let token = '';
+  let skey = '';
   let msgCount = 0; let windowStart = Date.now();
   (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
   ws.on('pong', () => { (ws as WebSocket & { isAlive?: boolean }).isAlive = true; });
@@ -111,11 +112,15 @@ wss.on('connection', (ws) => {
       if (m.v !== PROTOCOL_VERSION) { send(ws, { t: 'error', message: 'Game updated — please refresh the page.' }); return; }
       token = typeof m.token === 'string' && m.token.length >= 16 && m.token.length <= 64 ? m.token : Room.newToken();
       const profile = await profileFor(token);
-      const existing = sessions.get(token);
+      const tab = typeof m.tab === 'string' && /^[a-z0-9]{6,40}$/i.test(m.tab) ? m.tab : `t${randomInt(1e9)}`;
+      skey = `${token}:${tab}`;
+      const existing = sessions.get(skey);
       if (existing) {
         // Reconnection (or a second tab: the old socket is replaced).
         if (existing.player.ws && existing.player.ws !== ws) try { existing.player.ws.close(4000, 'replaced'); } catch { /* ignore */ }
         session = existing;
+        session.player.lastSeq = -1; // a reloaded tab restarts its state sequence
+        session.player.lastStateAt = 0;
         session.player.name = sanitizeName(m.name);
         session.player.device = m.device === 'touch' ? 'touch' : 'desktop';
         send(ws, { t: 'welcome', id: session.player.id, token, serverTime: now() });
@@ -128,7 +133,7 @@ wss.on('connection', (ws) => {
       const player = new Player(`p${randomInt(1e6, 1e7)}`, token, sanitizeName(m.name), profile.unlocked.includes(cls) ? cls : 'charger', 0);
       player.ws = ws; player.device = m.device === 'touch' ? 'touch' : 'desktop';
       session = { player, room: null };
-      sessions.set(token, session);
+      sessions.set(skey, session);
       send(ws, { t: 'welcome', id: player.id, token, serverTime: now() });
       send(ws, { t: 'profile', profile });
       return;
@@ -183,7 +188,7 @@ wss.on('connection', (ws) => {
     if (!session) return;
     if (session.player.ws !== ws) return; // replaced by a newer socket
     if (session.room) session.room.disconnect(session.player);
-    else sessions.delete(token);
+    else sessions.delete(skey);
   });
 });
 
@@ -200,7 +205,7 @@ setInterval(() => {
     w.isAlive = false; ws.ping();
   }
   // Drop sessions with no room that have been disconnected.
-  for (const [token, s] of sessions) if (!s.room && (!s.player.ws || s.player.ws.readyState > 1)) sessions.delete(token);
+  for (const [key, s] of sessions) if (!s.room && (!s.player.ws || s.player.ws.readyState > 1)) sessions.delete(key);
   for (const [, s] of sessions) if (s.room && !s.room.players.has(s.player.id)) s.room = null;
 }, 15000);
 

@@ -14,6 +14,19 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Fixed 1 Dec 2026
+
+- **Players couldn't move / multiplayer broke when two players used the same browser** (two tabs,
+  or a reload): both tabs shared one saved id, so they kept kicking each other off the server and the
+  server ignored the reloaded tab's movement. Sessions are now per tab (profile still shared), a
+  replaced socket no longer auto-reconnects, and the movement sequence resets on reconnect. Covered by
+  the CI smoke test.
+- **Clicking the game didn't capture the mouse** (HUD layer swallowed clicks), so the camera couldn't
+  be controlled on desktop.
+- **Slippery movement:** ground acceleration/deceleration raised to Roblox-like snappiness (stop in
+  ~0.04 s), stronger air steering, and air braking when no direction is held. Ice tiles stay slippery
+  by design.
+
 ## Not yet verified in a real browser session
 
 - Every class ability on real devices (logic is implemented; feel/tuning needs playtesting).

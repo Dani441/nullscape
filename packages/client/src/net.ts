@@ -1,6 +1,6 @@
 /** WebSocket client with automatic reconnection and server-clock sync. */
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '@shared/protocol';
-import { getToken, setToken, settings } from './settings';
+import { getTabId, getToken, setToken, settings } from './settings';
 
 type Handler = (m: ServerMsg) => void;
 
@@ -32,7 +32,7 @@ export class Net {
       this.retry = 0;
       this.connected = true;
       this.onStatus('online');
-      this.send({ t: 'hello', v: PROTOCOL_VERSION, name: settings.name || 'Player', token: getToken(), cls: settings.cls, device: this.device });
+      this.rehello();
       clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => this.send({ t: 'ping', at: performance.now() / 1000 }), 2000);
       this.send({ t: 'ping', at: performance.now() / 1000 });
@@ -50,18 +50,20 @@ export class Net {
       }
       for (const h of this.handlers) h(m);
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      if (this.ws !== ws) return;
       this.connected = false;
       clearInterval(this.pingTimer);
       this.onStatus('offline');
-      if (!this.wantOpen) return;
+      // 4000 = this session was taken over by a newer connection of the same tab; don't fight over it.
+      if (!this.wantOpen || ev.code === 4000) return;
       const delay = Math.min(8000, 500 * 2 ** this.retry++);
       setTimeout(() => this.connect(), delay);
     };
   }
 
   /** Re-send hello (e.g. after name/class change). */
-  rehello() { this.send({ t: 'hello', v: PROTOCOL_VERSION, name: settings.name || 'Player', token: getToken(), cls: settings.cls, device: this.device }); }
+  rehello() { this.send({ t: 'hello', v: PROTOCOL_VERSION, name: settings.name || 'Player', token: getToken(), tab: getTabId(), cls: settings.cls, device: this.device }); }
 
   on(h: Handler) { this.handlers.add(h); return () => this.handlers.delete(h); }
   send(m: ClientMsg) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }

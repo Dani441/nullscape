@@ -4,7 +4,7 @@ import type { IntermissionKind } from './rules';
 import type { LevelParams } from './levelgen';
 import type { AltarId } from './content/altars';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export type Vec3 = [number, number, number];
 
@@ -64,7 +64,8 @@ export interface PlayerSnap { id: string; p: Vec3; yaw: number; anim: Anim; aliv
 export interface EnemySnap { id: number; type: EnemyId | 'implosion'; p: Vec3; yaw: number; s: string; x?: number[]; target?: string }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name: string; token?: string; cls: ClassId; device: 'desktop' | 'touch' }
+  /** token = persistent profile id (localStorage); tab = per-tab session id (sessionStorage), so two tabs are two players. */
+  | { t: 'hello'; v: number; name: string; token?: string; tab?: string; cls: ClassId; device: 'desktop' | 'touch' }
   | { t: 'create'; isPrivate: boolean; difficulty: Difficulty }
   | { t: 'join'; code: string }
   | { t: 'quickplay' }

@@ -58,6 +58,14 @@ export function onSettings(fn: () => void) { listeners.add(fn); }
 export function getToken(): string | undefined { return localStorage.getItem(TOKEN) ?? undefined; }
 export function setToken(t: string) { localStorage.setItem(TOKEN, t); }
 
+/** Per-tab session id: survives a reload of this tab, differs between tabs. */
+export function getTabId(): string {
+  const KEY = 'nullscape.tab.v1';
+  let id = sessionStorage.getItem(KEY);
+  if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(16).padStart(2, '0')).join(''); sessionStorage.setItem(KEY, id); }
+  return id;
+}
+
 export function keyLabel(code: string): string {
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);

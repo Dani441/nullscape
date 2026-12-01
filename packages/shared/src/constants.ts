@@ -8,12 +8,16 @@ export const MOVE = {
   sprintSpeed: 11.5,
   /** Wanted's base speed buff. */
   wantedSpeedMult: 1.15,
-  groundAccel: 80,
-  groundDecel: 70,
+  /** Roblox-style snappy ground control: full speed in ~0.06 s, full stop in ~0.04 s. */
+  groundAccel: 190,
+  groundDecel: 280,
+  /** Ice tiles stay slippery on purpose (original mechanic). */
   iceAccel: 9,
   iceDecel: 2.5,
-  airAccel: 22,
-  graceWingsAirAccel: 40,
+  /** Strong air steering, and air braking when no direction is held, so jumps don't drift. */
+  airAccel: 55,
+  airBrake: 30,
+  graceWingsAirAccel: 110,
   jumpVelocity: 9.6,
   gravity: 24,
   maxFallSpeed: 45,
