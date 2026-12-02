@@ -6,6 +6,7 @@ import { ALTAR_BY_ID, type AltarId } from '@shared/content/altars';
 import { COLLAPSE, THEMES, tileFallDelay } from '@shared/world';
 import { TRIPMINE } from '@shared/constants';
 import { disposeObj } from './fx';
+import { glow } from './enemyModels';
 
 const ALTAR_COLORS: Record<AltarId, number> = {
   chance: 0x3dffb0, echo: 0x9a88ff, purgatory: 0xff4f6d, passage: 0xff6ad5, protection: 0x6fe3ff, purification: 0xffffff,
@@ -76,6 +77,12 @@ export class LevelView {
   private altarGroups: THREE.Group[] = [];
   private beacon = new THREE.Group();
   private beaconBeam!: THREE.Mesh;
+  private beaconCore!: THREE.Mesh;
+  private beaconRings: THREE.Object3D[] = [];
+  private beaconLight!: THREE.PointLight;
+  private beaconMotes!: THREE.Points;
+  private beaconHalo!: THREE.Sprite;
+  private spawnDecor: THREE.Object3D[] = [];
   private mirage: THREE.Group | null = null;
   private padMeshes: THREE.Object3D[] = [];
   private orbMeshes: THREE.Mesh[] = [];
@@ -174,12 +181,60 @@ export class LevelView {
       this.root.add(g);
     }
 
-    // Beacon at spawn.
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 0.5, 32), new THREE.MeshStandardMaterial({ color: 0x0f0c1a, emissive: T.edge, emissiveIntensity: 0.25 }));
-    ped.position.y = 0.25;
+    // ---------------- Spawn plaza decoration (visual only; collision is the spawn box).
+    const sb = layout.boxes[0]!;
+    const top = sb.y + sb.hy;
+    const edgeCol = new THREE.Color(T.edge);
+    const inlay = (geo: THREE.BufferGeometry, x: number, z: number, opacity = 0.75) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: edgeCol, transparent: true, opacity, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, top + 0.012, z); this.root.add(m); this.spawnDecor.push(m); return m;
+    };
+    // Glowing border trim.
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(sb.hx * 2 + 0.08, 0.1, sb.hz * 2 + 0.08), new THREE.MeshStandardMaterial({ color: 0x0b0914, emissive: edgeCol, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.6 }));
+    trim.position.set(sb.x, top - 0.065, sb.z); this.root.add(trim); // top face sits just below the floor, so only the rim glows
+    // Concentric rings and radial lines around the beacon.
+    const bx = layout.beacon.x, bz = layout.beacon.z;
+    inlay(new THREE.RingGeometry(1.95, 2.05, 64), bx, bz);
+    inlay(new THREE.RingGeometry(2.6, 2.64, 64), bx, bz, 0.45);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const l = inlay(new THREE.PlaneGeometry(0.05, 0.6), bx + Math.cos(a) * 2.32, bz + Math.sin(a) * 2.32, 0.6); l.rotation.z = -a + Math.PI / 2; }
+    // Spawn marker chevrons.
+    for (let i = 0; i < 3; i++) { const c = inlay(new THREE.RingGeometry(0.35, 0.42, 3, 1), layout.spawn.x, layout.spawn.z + 0.8 - i * 0.55, 0.35); c.rotation.z = Math.PI / 2; }
+    // Underside: a floating-island rock spire.
+    const rockMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(T.tile).multiplyScalar(1.4), roughness: 0.95, flatShading: true });
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(Math.min(sb.hx, sb.hz) * 1.35, 9, 7, 3), rockMat);
+    { const p = spire.geometry.attributes.position!; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const k = 1 + Math.sin(i * 12.9898) * 0.12 * (y < 4 ? 1 : 0); p.setXYZ(i, p.getX(i) * k, y, p.getZ(i) * k); } spire.geometry.computeVertexNormals(); }
+    spire.rotation.x = Math.PI; spire.rotation.y = 0.3; spire.position.set(sb.x, sb.y - sb.hy - 4.5, sb.z);
+    this.root.add(spire);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.26; const r = Math.max(sb.hx, sb.hz) + 1.8 + (i % 2) * 1.2;
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.35 + (i % 3) * 0.15), new THREE.MeshStandardMaterial({ color: T.accent, emissive: T.edge, emissiveIntensity: 0.9, roughness: 0.2, metalness: 0.3 }));
+      crystal.scale.y = 1.8; crystal.position.set(sb.x + Math.cos(a) * r, top - 1.5 - (i % 3), sb.z + Math.sin(a) * r);
+      crystal.userData.bob = i; this.root.add(crystal); this.spawnDecor.push(crystal);
+    }
+
+    // ---------------- Beacon: stepped dais, floating core with gyroscope rings, light column.
+    const daisMat = new THREE.MeshStandardMaterial({ color: 0x15111f, roughness: 0.35, metalness: 0.7 });
+    [[1.7, 0.12], [1.35, 0.1], [1.0, 0.08]].reduce((y, [r, h]) => {
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(r!, r! + 0.06, h!, 48), daisMat); d.position.y = y + h! / 2; d.receiveShadow = true; this.beacon.add(d);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r! + 0.02, 0.02, 6, 64), new THREE.MeshBasicMaterial({ color: edgeCol, toneMapped: false })); ring.rotation.x = Math.PI / 2; ring.position.y = y + h!; this.beacon.add(ring);
+      return y + h!;
+    }, 0);
+    this.beaconCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: T.edge, emissiveIntensity: 1.2, roughness: 0.1, metalness: 0.2 }));
+    this.beaconCore.scale.y = 1.6; this.beaconCore.position.y = 1.7; this.beacon.add(this.beaconCore);
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75 + i * 0.2, 0.025, 8, 64), new THREE.MeshStandardMaterial({ color: 0xe8e4ff, metalness: 1, roughness: 0.2, emissive: T.edge, emissiveIntensity: 0.4 }));
+      ring.position.y = 1.7; ring.rotation.set(i * 0.9, i * 0.5, 0); this.beaconRings.push(ring); this.beacon.add(ring);
+    }
+    this.beaconHalo = glow(T.edge, 3, 0.5); this.beaconHalo.position.y = 1.7; this.beacon.add(this.beaconHalo);
+    this.beaconLight = new THREE.PointLight(T.edge, 2, 9, 2); this.beaconLight.position.y = 1.8; this.beacon.add(this.beaconLight);
     this.beaconBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 400, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     this.beaconBeam.position.y = 200;
-    this.beacon.add(ped, this.beaconBeam);
+    this.beacon.add(this.beaconBeam);
+    const motePos = new Float32Array(90 * 3);
+    for (let i = 0; i < 90; i++) { const a = i * 2.39996; const r = 0.3 + (i % 7) * 0.12; motePos.set([Math.cos(a) * r, (i / 90) * 14, Math.sin(a) * r], i * 3); }
+    const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    this.beaconMotes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xffe9a8, size: 0.14, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.beacon.add(this.beaconMotes);
     this.beacon.position.set(layout.beacon.x, layout.beacon.y, layout.beacon.z);
     this.root.add(this.beacon);
     if (layout.mirage) {
@@ -362,6 +417,17 @@ export class LevelView {
     const bm = this.beaconBeam.material as THREE.MeshBasicMaterial;
     bm.opacity += ((beaconOpen ? 0.28 + 0.07 * Math.sin(t * 4) : 0) - bm.opacity) * Math.min(1, dt * 3);
     if (this.mirage) ((this.mirage.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = bm.opacity;
+    const open = bm.opacity > 0.05;
+    this.beaconCore.rotation.y += dt * (open ? 3 : 0.8);
+    this.beaconCore.position.y = 1.7 + Math.sin(t * 2) * 0.1;
+    const coreMat = this.beaconCore.material as THREE.MeshStandardMaterial;
+    coreMat.emissive.set(open ? 0xffd36a : this.theme.edge); coreMat.emissiveIntensity = open ? 3 : 0.9 + Math.sin(t * 2.5) * 0.4;
+    this.beaconRings.forEach((r, i) => { r.rotation.x += dt * (0.4 + i * 0.3) * (open ? 3 : 1); r.rotation.y += dt * (0.3 + i * 0.2) * (open ? 3 : 1); r.position.y = this.beaconCore.position.y; });
+    this.beaconLight.color.set(open ? 0xffd36a : this.theme.edge); this.beaconLight.intensity = open ? 7 : 2;
+    this.beaconHalo.material.color.set(open ? 0xffd36a : this.theme.edge); this.beaconHalo.scale.setScalar(open ? 5 + Math.sin(t * 6) * 0.4 : 3);
+    const mm = this.beaconMotes.material as THREE.PointsMaterial; mm.opacity = open ? 0.9 : 0;
+    if (open) { const p = this.beaconMotes.geometry.attributes.position!; for (let i = 0; i < p.count; i++) { let y = p.getY(i) + dt * (2 + (i % 5)); if (y > 14) y = 0; p.setY(i, y); } p.needsUpdate = true; }
+    for (const d of this.spawnDecor) if (d.userData.bob !== undefined) { d.rotation.y += dt * 0.6; d.position.y += Math.sin(t * 1.2 + d.userData.bob) * dt * 0.25; }
     // Altars bob.
     for (const a of this.altarGroups) { const icon = a.getObjectByName('icon'); if (icon) { icon.rotation.y += dt * 1.5; icon.position.y = 1.55 + Math.sin(t * 2) * 0.1; } }
     for (const o of this.orbMeshes) o.rotation.y += dt * 2;

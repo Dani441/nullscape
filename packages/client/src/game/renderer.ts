@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { settings, type Quality } from '../settings';
 import { THEMES } from '@shared/world';
 
@@ -28,6 +29,10 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.15;
     this.camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.1, 900);
     this.scene.fog = new THREE.FogExp2(0x120c26, 0.012);
+    // Soft studio reflections so metal and glossy materials read properly.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.18;
     this.hemi = new THREE.HemisphereLight(0x9a88ff, 0x1a1030, 1.6);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
     this.scene.add(this.hemi);

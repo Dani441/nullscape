@@ -93,34 +93,59 @@ const b = (x: number, y: number, z: number, hx: number, hy: number, hz: number) 
  * with gifts lined up along them, so straight path segments dominate.
  */
 const TEMPLATES: Template[] = [
-  { name: 'path', weight: () => 6, build: (r) => [b(0, 0, 0, r.range(3.2, 6.5), 0.45, r.range(0.85, 1.25))] },
-  { name: 'wide_path', weight: (l) => (l >= 2 ? 1.6 : 0.6), build: (r) => [b(0, 0, 0, r.range(3.2, 5.5), 0.5, r.range(1.75, 2.1))] },
-  { name: 'slab', weight: () => 1.2, build: (r) => { const s = r.range(2.2, 3.4); return [b(0, 0, 0, s, 0.5, s)]; } },
-  { name: 'stairs', weight: (l) => (l >= 2 ? 1.6 : 0.6), build: (r) => {
+  // Straight path segments (3.2–4.4 wide so they're comfortable to run on).
+  { name: 'path', weight: () => 5, build: (r) => [b(0, 0, 0, r.range(3.5, 7), 0.5, r.range(1.6, 2.2))] },
+  { name: 'wide_path', weight: (l) => (l >= 2 ? 1.6 : 0.8), build: (r) => [b(0, 0, 0, r.range(3.5, 6), 0.55, r.range(2.6, 3.2))] },
+  { name: 'slab', weight: () => 1.2, build: (r) => { const q = r.range(3, 4.2); return [b(0, 0, 0, q, 0.55, q)]; } },
+  { name: 'stairs', weight: (l) => (l >= 2 ? 1.5 : 0.6), build: (r) => {
       const n = r.int(3, 5); const up = r.chance(0.5) ? 0.6 : -0.6; const out = [];
-      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 1.9, i * up, 0, 0.95, 0.4, 1.2));
+      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 2.0, i * up, 0, 1.05, 0.45, 2.0));
       return out;
     } },
-  { name: 'stepping_stones', weight: (l) => (l >= 3 ? 1.6 : 0.3), build: (r) => {
+  { name: 'stepping_stones', weight: (l) => (l >= 3 ? 1.3 : 0.3), build: (r) => {
       const n = r.int(3, 5); const out = []; let y = 0;
-      for (let i = 0; i < n; i++) { out.push(b((i - (n - 1) / 2) * r.range(2.7, 3.2), y, r.range(-0.6, 0.6), 0.85, 0.4, 0.85)); y += r.range(-0.4, 0.5); }
+      for (let i = 0; i < n; i++) { out.push(b((i - (n - 1) / 2) * r.range(3.2, 3.7), y, r.range(-0.5, 0.5), 1.3, 0.45, 1.3)); y += r.range(-0.4, 0.5); }
       return out;
     } },
-  { name: 'cross', weight: () => 1, build: (r) => { const l = r.range(3, 4.5); const w = r.range(0.85, 1.15); return [b(0, 0, 0, l, 0.4, w), b(0, 0, 0, w, 0.39, l)]; } },
-  { name: 'ell', weight: () => 1.1, build: (r) => { const l = r.range(3, 4.5); const w = r.range(0.85, 1.15); const s = r.chance(0.5) ? 1 : -1; return [b(0, 0, 0, l, 0.4, w), b(l - w, 0, s * (l - w), w, 0.39, l)]; } },
+  { name: 'cross', weight: () => 1, build: (r) => { const l = r.range(3.5, 5); const w = r.range(1.5, 1.9); return [b(0, 0, 0, l, 0.45, w), b(0, 0, 0, w, 0.44, l)]; } },
+  { name: 'ell', weight: () => 1, build: (r) => { const l = r.range(3.5, 5); const w = r.range(1.5, 1.9); const q = r.chance(0.5) ? 1 : -1; return [b(0, 0, 0, l, 0.45, w), b(l - w, 0, q * (l - w), w, 0.44, l)]; } },
   { name: 'ring', weight: (l) => (l >= 4 ? 0.9 : 0.2), build: (r) => {
-      const q = r.range(3, 4.2); const w = 0.9;
-      return [b(0, 0, q, q, 0.4, w), b(0, 0, -q, q, 0.4, w), b(q, 0, 0, w, 0.39, q), b(-q, 0, 0, w, 0.39, q)];
+      const q = r.range(3.8, 4.8); const w = 1.5;
+      return [b(0, 0, q, q + w, 0.45, w), b(0, 0, -q, q + w, 0.45, w), b(q, 0, 0, w, 0.44, q), b(-q, 0, 0, w, 0.44, q)];
     } },
-  { name: 'pillars', weight: (l) => (l >= 5 ? 1.1 : 0.1), build: (r) => {
+  { name: 'pillars', weight: (l) => (l >= 5 ? 1 : 0.1), build: (r) => {
       const n = r.int(3, 5); const out = [];
-      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 2.6, r.range(-0.6, 0.6), 0, 0.75, 1.5, 0.75));
+      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 3.2, r.range(-0.6, 0.6), 0, 1.25, 1.6, 1.25));
       return out;
     } },
-  { name: 'terrace', weight: (l) => (l >= 6 ? 0.9 : 0.2), build: (r) => [
-      b(0, 0, 0, r.range(3, 4), 0.5, r.range(1.6, 2)),
-      b(r.range(1, 2), 1.2, 0, r.range(1, 1.4), 0.6, 1.1),
+  { name: 'terrace', weight: (l) => (l >= 4 ? 1 : 0.3), build: (r) => [
+      b(0, 0, 0, r.range(3.5, 4.5), 0.55, r.range(2.4, 3)),
+      b(r.range(0.8, 1.8), 1.1, 0, r.range(1.5, 2), 0.55, r.range(1.5, 1.9)),
     ] },
+  // More complex terrain.
+  { name: 'zigzag', weight: (l) => (l >= 2 ? 1.2 : 0.4), build: (r) => {
+      const n = r.int(3, 4); const out = []; const off = r.range(1.4, 2);
+      for (let i = 0; i < n; i++) out.push(b((i - (n - 1) / 2) * 3.2, 0, (i % 2 ? off : -off), 2.0, 0.45 + i * 0.001, 1.7));
+      return out;
+    } },
+  { name: 'split', weight: (l) => (l >= 3 ? 1 : 0.2), build: (r) => {
+      const l = r.range(4, 6); const w = 1.25; const g = r.range(2.2, 2.8);
+      return [b(0, 0, g, l, 0.45, w), b(0, 0, -g, l, 0.45, w), b(-l + w, 0.001, 0, w, 0.45, g), b(l - w, 0.001, 0, w, 0.45, g)];
+    } },
+  { name: 'gap_bridge', weight: (l) => (l >= 3 ? 1.1 : 0.2), build: (r) => {
+      const a = r.range(2.2, 3); const gap = r.range(1.2, 2); const rise = r.range(-0.6, 0.8);
+      return [b(-(a + gap / 2), 0, 0, a, 0.45, 1.8), b(a + gap / 2, rise, r.range(-0.6, 0.6), a, 0.45, 1.8)];
+    } },
+  { name: 'pyramid', weight: (l) => (l >= 4 ? 0.9 : 0.2), build: (r) => {
+      const q = r.range(3.6, 4.4);
+      return [b(0, 0, 0, q, 0.55, q), b(0, 0.9, 0, q - 1.3, 0.45, q - 1.3), b(0, 1.8, 0, q - 2.5, 0.45, q - 2.5)];
+    } },
+  { name: 'walled', weight: (l) => (l >= 5 ? 0.9 : 0.1), build: (r) => {
+      const l = r.range(4, 5.5); const w = r.range(2.2, 2.8); const out = [b(0, 0, 0, l, 0.55, w)];
+      const n = r.int(1, 3);
+      for (let i = 0; i < n; i++) out.push(b(((i + 1) / (n + 1) - 0.5) * 2 * l * 0.8, 0.6, r.chance(0.5) ? w * 0.45 : -w * 0.45, 0.35, 0.3, w * 0.5));
+      return out;
+    } },
 ];
 
 /** Rotate a template box by `dir` quarter turns (keeps boxes axis-aligned). */
@@ -144,7 +169,7 @@ function lineSpots(bx: Box): { x: number; z: number; alongX: boolean }[] {
   const len = 2 * (alongX ? bx.hx : bx.hz);
   const wid = 2 * (alongX ? bx.hz : bx.hx);
   const n = Math.max(1, Math.floor((len - 0.4) / GIFT_SPACING));
-  const lanes = wid >= 3.4 ? [-wid / 4, wid / 4] : [0];
+  const lanes = wid >= 5 ? [-wid / 4, wid / 4] : [0];
   const out: { x: number; z: number; alongX: boolean }[] = [];
   for (const lane of lanes) for (let i = 0; i < n; i++) {
     const a = (i - (n - 1) / 2) * GIFT_SPACING;

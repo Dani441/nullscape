@@ -49,7 +49,7 @@ export class LocalPlayer {
   frozen = false;
   // class state
   charging = false; chargeDir = new THREE.Vector3(); chargeT = 0; chargeCd = 0; platformT = 0; onPlatform = false;
-  diving = false; diveCd = 0; diveGroundT = 0;
+  diving = false; diveCd = 0; diveGroundT = 0; diveJump = false;
   spirit = false; statue: THREE.Vector3 | null = null; statueVy = 0; spiritMeter = 8; spiritMax = 8;
   hook: THREE.Vector3 | null = null; ropeLen = 0; reelCd = 0; reeling = false;
   gliding = false; glideMeter = 4; glideMax = 4;
@@ -174,11 +174,11 @@ export class LocalPlayer {
       case 'diver': {
         const tryDive = (powered: boolean) => {
           const h = Math.hypot(this.vel.x, this.vel.z);
-          const sp = powered ? Math.max(20, h * 1.4) : Math.max(16, h * 1.1);
+          const sp = powered ? Math.max(17, h * 1.35) : Math.max(13, h * 1.1);
           this.vel.x = aimVec.x * sp; this.vel.z = aimVec.z * sp;
           this.vel.y = this.grounded ? 6 : Math.max(this.vel.y, powered ? 3 : 2);
           this.facing = Math.atan2(aimVec.x, aimVec.z);
-          this.diving = true; this.diveCd = 0.9; this.diveGroundT = 0; audio.play('ability');
+          this.diving = true; this.diveJump = true; this.diveCd = 0.9; this.diveGroundT = 0; audio.play('ability');
         };
         if (abilityPressed && this.diveCd <= 0) tryDive(false);
         if (altPressed && ninja && this.diveCd <= 0) tryDive(true);
@@ -231,8 +231,8 @@ export class LocalPlayer {
     } else {
       // ---------- horizontal velocity
       const target = new THREE.Vector3();
-      if (this.charging) target.copy(this.chargeDir).multiplyScalar(21);
-      else if (this.gliding) { const gdir = moving ? wish : fwd; target.copy(gdir).multiplyScalar(13); }
+      if (this.charging) target.copy(this.chargeDir).multiplyScalar(17);
+      else if (this.gliding) { const gdir = moving ? wish : fwd; target.copy(gdir).multiplyScalar(11); }
       else if (this.wantedStopT > 0) target.set(0, 0, 0);
       else target.copy(wish).multiplyScalar(speed * wishLen);
       if (this.diving && !this.grounded) {
@@ -271,6 +271,10 @@ export class LocalPlayer {
             else { this.vel.x *= 0.92; this.vel.z *= 0.92; }
           }
           this.coyote = 0; this.jumpBuf = 0; audio.play('jump');
+        } else if (this.diving && this.diveJump) {
+          // Jump out of a dive mid-air (one per dive): keeps most of the dive's speed.
+          this.diveJump = false; this.diving = false;
+          this.vel.y = jumpV; this.vel.x *= 0.9; this.vel.z *= 0.9; this.jumpBuf = 0; audio.play('airjump');
         } else if (this.hook) {
           this.hook = null; this.vel.y = Math.max(this.vel.y, 0) + 6; this.jumpBuf = 0;
         } else if (this.airJumps > 0 && (!this.charging || ninja)) {

@@ -10,7 +10,7 @@ export const CLASSES: ClassDef[] = [
     description: 'Free dash class. Fast in straight lines, hard to turn while charging.',
     sources: [S.wikiClasses, S.namuClass, S.tvtropes] },
   { id: 'diver', name: 'Diver', unlock: { kind: 'free' }, status: 'implemented',
-    ability: 'Dive forward. Jumping out of a dive while holding forward bounces you on with most of the speed; holding back stops the dive.',
+    ability: 'Dive forward. You can jump once out of a dive in mid-air, keeping most of its speed. Jumping as you land while holding forward bounces you on; holding back stops the dive.',
     altAbility: 'With Ninja Belt: speed-scaled powered dive.',
     description: 'Free launch class with an enlarged gift pickup range while diving.',
     sources: [S.namuClass, S.gzHowTo, w('Ninja_Belt')] },

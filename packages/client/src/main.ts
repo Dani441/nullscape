@@ -5,6 +5,7 @@ import { Game } from './game/game';
 import { UI } from './ui';
 import { audio } from './audio';
 import { settings } from './settings';
+import { buildEnemy } from './game/enemyModels';
 
 async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -59,7 +60,7 @@ async function boot() {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && app.screen === 'game' && !app.paused && !app.inter && input.layout === 'desktop') { lockLostAt = performance.now(); app.paused = true; ui.render(); } });
   uiRoot.addEventListener('click', (e) => { if ((e.target as HTMLElement).dataset?.a === 'menu') { app.paused = !app.paused; ui.render(); } });
 
-  if (new URLSearchParams(location.search).has('debug')) (window as unknown as Record<string, unknown>).__ns = { game, net, app, input };
+  if (new URLSearchParams(location.search).has('debug')) (window as unknown as Record<string, unknown>).__ns = { game, net, app, input, buildEnemy };
   net.connect();
   ui.render();
   ui.checkServerBuild();

@@ -4,8 +4,8 @@
  * in gameplay footage (snappy sprint, ~2 u jump, ~0.8 s airtime).
  */
 export const MOVE = {
-  walkSpeed: 7.5,
-  sprintSpeed: 11.5,
+  walkSpeed: 5.6,
+  sprintSpeed: 8.6,
   /** Wanted's base speed buff. */
   wantedSpeedMult: 1.15,
   /** Roblox-style snappy ground control: full speed in ~0.06 s, full stop in ~0.04 s. */

@@ -14,6 +14,18 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Changed 2 Dec 2026
+
+- Platforms are ~2× wider (paths 3.2–4.4 units, stones/pillars larger) and there are 5 new terrain
+  pieces: zigzags, split paths with a hole, gap bridges, stepped pyramids and walled platforms.
+- Base speed lowered (walk 5.6, sprint 8.6; charge/dive/glide scaled down to match). Gaps between tiles
+  scale with jump reach, so levels stay beatable.
+- Diver: one extra jump out of a dive in mid-air (keeps most of the dive's speed).
+- All enemy models rebuilt with detailed geometry, metal/organic materials, glowing eyes and idle
+  animation; scene reflections added for metal.
+- New spawn plaza (glowing trim, inlaid rings, floating-island rock spire, orbiting crystals) and beacon
+  (stepped dais, floating core with gyroscope rings, light column with rising motes when open).
+
 ## Fixed 1 Dec 2026 (second pass)
 
 - **Camera was under the map:** the camera's vertical angle was inverted, so it sat below the player
