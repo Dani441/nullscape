@@ -13,6 +13,7 @@ import { net } from '../net';
 import { input } from '../input';
 import { audio } from '../audio';
 import { app } from '../state';
+import { settings } from '../settings';
 import { Renderer } from './renderer';
 import { Physics, initPhysics, CENTER_OFFSET } from './physics';
 import { LocalPlayer } from './localPlayer';
@@ -64,6 +65,12 @@ export class Game {
   private camTarget = new THREE.Vector3();
   private lastPos = new THREE.Vector3();
   private fakeCountJitter = 0;
+  stuckReport = false;
+  private stuckT = 0;
+  private stuckFrom = new THREE.Vector3();
+  stuckReason = '';
+  private lastPlaying = false;
+  private fps = 60;
   private giftArrow: THREE.Mesh;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -299,12 +306,21 @@ export class Game {
       this.me.frozen = now < this.startAt && this.startAt - now < 6 && performance.now() - this.loadedAt < 6000;
       const playing = !this.me.frozen && !this.me.dead && !inBeacon && app.lobby?.phase !== 'intermission';
       if (playing || this.me.frozen) {
-        this.me.update(dt, {
+        const env = {
           cls: meInfo?.cls ?? 'charger', upgrades: meInfo?.cls === 'prisoner' ? [] : app.run?.upgrades ?? [], curses: [...(app.run?.curses ?? []), ...(app.run?.tempCurses ?? [])], layout: L,
           pads: () => this.level!.pads().filter((p) => !this.removedPads.has(p.id)), grappleTargets: () => this.enemies.grappleTargets(),
-          fallen: (t) => this.level!.isFallen(t), serverNow: now, camera: this.r.camera,
-        });
+          fallen: (t: number) => this.level!.isFallen(t), serverNow: now, camera: this.r.camera,
+        };
+        // Fixed 1/60 s steps: movement runs at real-time speed even when the frame rate is low.
+        const steps = Math.min(15, Math.max(1, Math.ceil(dt / (1 / 60) - 0.01)));
+        for (let i = 0; i < steps; i++) {
+          this.me.update(dt / steps, env);
+          input.lookDX = 0; input.lookDY = 0; // camera input applies once per frame
+          if (playing && i < steps - 1) this.checkPickups(now);
+        }
       }
+      this.lastPlaying = playing;
+      this.detectStuck(dt, playing, inBeacon);
       if (!playing) this.hud.prompt = '';
       this.updateGiftArrow(playing);
       if (playing) {
@@ -354,6 +370,42 @@ export class Game {
     this.r.render(dt);
     this.buildHud(now, meInfo);
     input.endFrame();
+  }
+
+  /** If the player holds a movement key for 1.5 s and doesn't move, record why and report it. */
+  private detectStuck(dt: number, playing: boolean, inBeacon: boolean) {
+    this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+    this.autoQuality(dt);
+    if (!input.movementHeld()) { this.stuckT = 0; this.stuckReason = ''; return; }
+    if (this.stuckT === 0) this.stuckFrom.copy(this.me.pos);
+    this.stuckT += dt;
+    if (this.stuckT < 1.5) return;
+    if (this.me.pos.distanceTo(this.stuckFrom) > 0.15) { this.stuckT = 0; this.stuckReason = ''; return; }
+    const why = this.me.dead ? 'you are dead (spectating)' : inBeacon ? 'you are in the beacon' : this.me.frozen ? 'level countdown' : app.lobby?.phase === 'intermission' ? 'intermission' : !playing ? 'not playing' : !input.enabled ? 'input disabled' : 'physics blocked';
+    if (why !== this.stuckReason) { this.stuckReason = why; this.stuckReport = true; }
+  }
+
+  private lowFpsT = 0;
+  /** On "auto" graphics, step quality down if the frame rate stays below 28 fps. */
+  private autoQuality(dt: number) {
+    if (settings.quality !== null || this.r.quality === 'low') { this.lowFpsT = 0; return; }
+    this.lowFpsT = this.fps < 28 ? this.lowFpsT + dt : 0;
+    if (this.lowFpsT > 4) {
+      this.lowFpsT = 0; this.fps = 60;
+      this.r.setQuality(this.r.quality === 'high' ? 'medium' : 'low');
+      this.fx.scale = (this.r.quality as string) === 'low' ? 0.4 : 0.7;
+      this.onFeed(`Low frame rate — graphics set to ${this.r.quality}`);
+    }
+  }
+
+  diagState() {
+    const meInfo = this.meInfo();
+    return {
+      screen: app.screen, phase: app.lobby?.phase, paused: app.paused, inter: !!app.inter, level: app.run?.level, active: this.active, hasLevel: !!this.level,
+      playing: this.lastPlaying, frozen: this.me.frozen, dead: this.me.dead, alive: meInfo?.alive, inBeacon: meInfo?.inBeacon, cls: meInfo?.cls,
+      countdown: +(this.startAt - net.serverNow()).toFixed(2), pos: v3(this.me.pos), vel: v3(this.me.vel), grounded: this.me.grounded, anim: this.me.anim,
+      stuck: this.stuckReason, fps: Math.round(this.fps), ping: net.ping, input: input.debugState(), ua: navigator.userAgent.slice(0, 140),
+    };
   }
 
   private spectateTarget(): string {

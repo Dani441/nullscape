@@ -1,6 +1,7 @@
 /** WebSocket client with automatic reconnection and server-clock sync. */
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '@shared/protocol';
 import { getTabId, getToken, setToken, settings } from './settings';
+import { guard } from './diag';
 
 type Handler = (m: ServerMsg) => void;
 
@@ -48,7 +49,7 @@ export class Net {
         const off = m.serverTime + rtt / 2 - t;
         this.offset = Math.abs(off - this.offset) > 0.5 ? off : this.offset * 0.9 + off * 0.1;
       }
-      for (const h of this.handlers) h(m);
+      for (const h of this.handlers) guard(`msg ${m.t}`, () => h(m));
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;

@@ -87,6 +87,8 @@ export type ClientMsg =
   | { t: 'ring' }
   | { t: 'instrument'; id: number }
   | { t: 'buyClass'; cls: ClassId }
+  /** Client self-report for remote debugging (/api/diag). */
+  | { t: 'diag'; d: Record<string, unknown> }
   /** Development only (server env DEBUG_COMMANDS=1). */
   | { t: 'debug'; cmd: string; arg?: number }
   | { t: 'ping'; at: number };

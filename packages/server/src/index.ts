@@ -26,6 +26,8 @@ const VERSION = BUILD.sha;
 const rooms = new Map<string, Room>();
 const sessions = new Map<string, { player: Player; room: Room | null }>(); // `${token}:${tab}` -> session
 const profiles = new Map<string, Profile>();
+/** Recent client diagnostics (no names/tokens), newest last. */
+const diags: { at: string; player: string; room: string; d: unknown }[] = [];
 let store: Store;
 
 function code(): string {
@@ -72,6 +74,10 @@ const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, version: VERSION, subject: BUILD.subject, builtAt: BUILD.builtAt, rooms: rooms.size, players: sessions.size, store: store?.kind })); return; }
+  if (url.pathname === '/api/diag') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ version: VERSION, now: new Date().toISOString(), entries: diags.slice(-25).reverse() }, null, 1)); return;
+  }
   if (url.pathname === '/api/lobbies') {
     const list = [...rooms.values()].filter((r) => !r.isPrivate && r.isJoinable()).map((r) => ({ code: r.code, players: r.players.size, max: MAX_PLAYERS, phase: r.phase, level: r.run?.level ?? 0, difficulty: r.difficulty }));
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(list)); return;
@@ -97,6 +103,7 @@ wss.on('connection', (ws) => {
   let token = '';
   let skey = '';
   let msgCount = 0; let windowStart = Date.now();
+  let lastDiag = 0;
   (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
   ws.on('pong', () => { (ws as WebSocket & { isAlive?: boolean }).isAlive = true; });
 
@@ -138,6 +145,15 @@ wss.on('connection', (ws) => {
       sessions.set(skey, session);
       send(ws, { t: 'welcome', id: player.id, token, serverTime: now() });
       send(ws, { t: 'profile', profile });
+      return;
+    }
+    if (m.t === 'diag') {
+      if (Date.now() - lastDiag < 1000) return;
+      lastDiag = Date.now();
+      const raw = JSON.stringify(m.d ?? {});
+      if (raw.length > 4000) return;
+      diags.push({ at: new Date().toISOString(), player: session?.player.id ?? 'anon', room: session?.room?.code ?? '', d: JSON.parse(raw) });
+      if (diags.length > 200) diags.splice(0, diags.length - 200);
       return;
     }
     if (!session) return;

@@ -117,6 +117,15 @@ class Input {
     this.move.x = x / l; this.move.y = y / l;
   }
 
+  /** Raw "is the player trying to move" regardless of whether gameplay consumed it. */
+  movementHeld(): boolean {
+    if (this.stick.id >= 0) return true;
+    return (['forward', 'back', 'left', 'right'] as Action[]).some((a) => this.held.has(settings.keys[a]));
+  }
+  debugState() {
+    return { layout: this.layout, enabled: this.enabled, held: [...this.held].slice(0, 8), stick: this.stick.id >= 0, move: [+this.move.x.toFixed(2), +this.move.y.toFixed(2)], locked: this.pointerLocked(), focus: document.activeElement?.tagName ?? '' };
+  }
+
   pointerLocked() { return document.pointerLockElement === this.canvas; }
 
   // ---------------------------------------------------------- touch UI

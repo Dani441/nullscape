@@ -172,7 +172,7 @@ export class LevelView {
       ped.position.y = 0.5; ped.castShadow = shadows;
       const icon = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.1 }));
       icon.position.y = 1.55; icon.name = 'icon';
-      const light = new THREE.PointLight(col, 4, 7, 2); light.position.y = 1.6;
+      const light = glow(col, 2.2, 0.7); light.position.y = 1.6; // glow sprite instead of a costly point light
       const lbl = label(ALTAR_BY_ID[a.altar].name, `#${new THREE.Color(col).getHexString()}`, 24); lbl.position.y = 2.5;
       g.add(ped, icon, light, lbl);
       g.position.set(a.x, a.y, a.z);
@@ -296,7 +296,7 @@ export class LevelView {
     const icon = g.getObjectByName('icon') as THREE.Mesh;
     (icon.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.05;
     (icon.material as THREE.MeshStandardMaterial).color.set(0x333333);
-    g.children.forEach((c) => { if ((c as THREE.PointLight).isLight) c.visible = false; });
+    g.children.forEach((c) => { if ((c as THREE.Sprite).isSprite && c !== g.children[3]) c.visible = false; });
     g.userData.used = true;
   }
 

@@ -14,6 +14,19 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Fixed 3 Dec 2026
+
+- **"Can't move" on slower devices:** each frame's time step was capped at 50 ms, so below ~20 fps the
+  game ran in slow motion (at 5 fps the player moved at a quarter speed). Movement now runs in fixed
+  1/60 s steps, so speed is real-time at any frame rate. Dynamic point lights on enemies and altars
+  (expensive on laptop/phone GPUs) were replaced with glow sprites, and "auto" graphics quality steps
+  down when the frame rate stays under 28 fps.
+- **The game loop can no longer die from one error** (that freezes the screen); errors are shown as a
+  toast and reported.
+- **Remote diagnostics:** clients report their movement state every few seconds to `/api/diag`
+  (player ids only — no names or tokens); if movement keys are held without moving, the HUD shows
+  "Can't move: <reason>".
+
 ## Changed 2 Dec 2026
 
 - Platforms are ~2× wider (paths 3.2–4.4 units, stones/pillars larger) and there are 5 new terrain

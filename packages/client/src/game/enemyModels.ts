@@ -90,7 +90,6 @@ function mart(g: THREE.Group): Animator {
     const d = mesh(new THREE.SphereGeometry(0.12, 10, 8), shell.material as THREE.Material, Math.cos(i * 1.7) * 0.45, -0.95, Math.sin(i * 1.7) * 0.45);
     d.scale.y = 1.6; drips.push(d); body.add(d);
   }
-  const light = new THREE.PointLight(0x3a7bff, 3, 9, 2); body.add(light);
   g.add(body);
   return (t) => {
     shell.scale.set(1 + Math.sin(t * 3) * 0.04, 1 - Math.sin(t * 3) * 0.05, 1 + Math.cos(t * 3) * 0.04);
@@ -290,7 +289,7 @@ function guardian(g: THREE.Group, voidbound: boolean): Animator {
   ring.add(mesh(new THREE.TorusGeometry(1.25, 0.05, 8, 64), std(0xdfe6f5, { metalness: 1, roughness: 0.2 })));
   ring.add(mesh(new THREE.TorusGeometry(1.25, 0.015, 6, 64), glowMat(trim)));
   const ring2 = mesh(new THREE.TorusGeometry(1.05, 0.04, 8, 64), std(0xdfe6f5, { metalness: 1, roughness: 0.2 })); ring2.rotation.y = Math.PI / 2;
-  g.add(core, ring, ring2, glow(trim, 3.2, 0.3), new THREE.PointLight(trim, 3, 8, 2));
+  g.add(core, ring, ring2, glow(trim, 3.2, 0.3));
   return (t) => { core.position.y = Math.sin(t * 2) * 0.12; ring2.rotation.x = t * 1.3; };
 }
 
@@ -355,7 +354,7 @@ function voidbreaker(g: THREE.Group): Animator {
   sword.add(mesh(new THREE.BoxGeometry(0.5, 0.06, 0.08), armor, 0, -0.38, 0));
   sword.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35), armor, 0, -0.58, 0));
   k.add(sword);
-  g.add(k, new THREE.PointLight(0x9b30ff, 4, 9, 2), at(glow(0x7b2cff, 4, 0.2), 0, 1.2, 0));
+  g.add(k, at(glow(0x7b2cff, 4, 0.2), 0, 1.2, 0));
   const p = capeGeo.attributes.position!;
   return (t) => {
     for (let i = 0; i < p.count; i++) { const y = capeBase[i * 3 + 1]!; p.setZ(i, capeBase[i * 3 + 2]! - (0.95 - y) * 0.15 * (1 + Math.sin(t * 3 + y * 3) * 0.5)); }
@@ -416,7 +415,7 @@ function sigil(g: THREE.Group): Animator {
   const glyphs = new THREE.Group();
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; const seg = mesh(new THREE.BoxGeometry(0.28, 0.06 + (i % 3) * 0.05, 0.02), glowMat(0xffe0a0), Math.cos(a) * 2.1, Math.sin(a) * 2.1, 0); seg.rotation.z = a; glyphs.add(seg); }
   const beam = mesh(new THREE.CylinderGeometry(0.55, 0.55, 70, 16, 1, true), additive(0xffa040, 0)); beam.name = 'beam';
-  g.add(star, glyphs, glow(0xffa040, 4, 0.45), new THREE.PointLight(0xffa040, 4, 10, 2), beam);
+  g.add(star, glyphs, glow(0xffa040, 4, 0.45), beam);
   return (t) => { star.rotation.z = t * 0.5; glyphs.rotation.z = -t * 0.8; eyeG.rotation.z = -t * 0.5; };
 }
 
@@ -443,7 +442,7 @@ function scrapmaw(g: THREE.Group): Animator {
   head.add(jaw);
   const upper = teeth(6, 1.4, 0.32, 0xd9dde4); upper.position.set(0, -0.08, 0.6); head.add(upper);
   for (const s of [-1, 1]) { head.add(mesh(new THREE.SphereGeometry(0.13, 12, 10), glowMat(0xffa21a), 0.45 * s, 0.38, 0.71)); head.add(at(glow(0xff7a00, 0.9, 0.9), 0.45 * s, 0.38, 0.8)); }
-  g.add(head, new THREE.PointLight(0xff7a00, 5, 12, 2));
+  g.add(head, at(glow(0xff7a00, 3, 0.35), 0, 0.3, 0.8));
   return (t, _dt, s) => {
     segs.forEach((sg, i) => { sg.position.x = Math.sin(t * 5 - i * 0.6) * 0.25 * (i / 9); sg.position.y = Math.cos(t * 4 - i * 0.5) * 0.1; });
     jaw.rotation.x = s === 'linger' || s === 'dash' ? 0.6 + Math.sin(t * 20) * 0.1 : 0.15;

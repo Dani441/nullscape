@@ -6,6 +6,7 @@ import { UI } from './ui';
 import { audio } from './audio';
 import { settings } from './settings';
 import { buildEnemy } from './game/enemyModels';
+import { diag, guard } from './diag';
 
 async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -67,11 +68,19 @@ async function boot() {
   net.on((m) => { if (m.t === 'welcome') ui.checkServerBuild(); });
 
   let last = performance.now();
+  let diagT = 3;
+  diag.onError = (m) => { ui.toast(`Error: ${m.slice(0, 120)}`, 'bad'); net.send({ t: 'diag', d: { error: m, ...guard('diagState', () => game.diagState()) } }); };
   const loop = (t: number) => {
-    const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    game.frame(dt);
-    ui.updateHud();
+    const dt = Math.min(0.25, (t - last) / 1000); last = t;
+    // Never let one error stop the game loop (a stopped loop looks like "can't move").
     requestAnimationFrame(loop);
+    guard('frame', () => game.frame(dt));
+    guard('hud', () => ui.updateHud());
+    diagT -= dt;
+    if (app.screen === 'game' && (diagT <= 0 || game.stuckReport)) {
+      diagT = 3; game.stuckReport = false;
+      net.send({ t: 'diag', d: { ...game.diagState(), errors: diag.errors.slice(-5), build: (window as unknown as { __build?: string }).__build } });
+    }
   };
   requestAnimationFrame(loop);
   // Show the menu scene behind the UI.
