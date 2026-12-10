@@ -35,6 +35,34 @@ function patternTexture(base: number, line: number, kind: 'grid' | 'ice' | 'towe
   return t;
 }
 
+/**
+ * Checkerboard floor texture (procedural). One texture repeat = 2 units, so squares are 1 unit.
+ * Thin darker grout lines keep the squares crisp at a distance.
+ */
+function checkerTexture(light: number, dark: number, grout: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const hex = (n: number) => `#${new THREE.Color(n).getHexString()}`;
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { g.fillStyle = hex((x + y) % 2 ? dark : light); g.fillRect(x * 64, y * 64, 64, 64); }
+  g.strokeStyle = hex(grout); g.globalAlpha = 0.55; g.lineWidth = 2;
+  g.beginPath(); for (const v of [0, 64, 128]) { g.moveTo(v, 0); g.lineTo(v, 128); g.moveTo(0, v); g.lineTo(128, v); } g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.magFilter = THREE.NearestFilter; t.generateMipmaps = true;
+  return t;
+}
+
+/** Side walls: dark panel with faint horizontal seams every unit. */
+function sideTexture(base: number, seam: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = `#${new THREE.Color(base).getHexString()}`; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = `#${new THREE.Color(seam).getHexString()}`; g.globalAlpha = 0.35; g.fillRect(0, 0, 64, 2); g.fillRect(0, 32, 64, 1);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function boxGeometry(b: Box): THREE.BoxGeometry {
   const g = new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2);
   // Scale UVs to world size so the pattern tiles at a constant density (1 tile = 2 units).
@@ -100,22 +128,35 @@ export class LevelView {
   constructor(public layout: LevelLayout, private scene: THREE.Scene, golden: number[], private shadows: boolean) {
     this.theme = THEMES[layout.theme % THEMES.length]!;
     const T = this.theme;
-    const mats = {
-      normal: new THREE.MeshStandardMaterial({ map: patternTexture(new THREE.Color(T.tile).multiplyScalar(1.9).getHex(), T.edge, 'grid'), roughness: 0.85, metalness: 0.05, emissive: new THREE.Color(T.edge), emissiveIntensity: 0.04 }),
-      spawn: new THREE.MeshStandardMaterial({ map: patternTexture(T.tile, T.accent, 'spawn'), roughness: 0.7, emissive: new THREE.Color(T.edge), emissiveIntensity: 0.05 }),
-      ice: new THREE.MeshStandardMaterial({ map: patternTexture(0x9fdcff, 0xffffff, 'ice'), roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.92 }),
-      highrise: new THREE.MeshStandardMaterial({ map: patternTexture(0x2a2d3a, 0xffc86b, 'tower'), roughness: 0.6, metalness: 0.3 }),
+    // Floors: black-and-white checkerboard in every palette; the palette tints the walls, trims and glow.
+    const lightSq = new THREE.Color(0xd9d9de).lerp(new THREE.Color(T.edge), 0.08).getHex();
+    const floor = (light: number, dark: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: checkerTexture(light, dark, 0x000000), roughness: 0.62, metalness: 0.05, ...o });
+    const wall = new THREE.MeshStandardMaterial({ map: sideTexture(0x1a1a1f, T.edge), roughness: 0.8, metalness: 0.15, emissive: new THREE.Color(T.edge), emissiveIntensity: 0.05 });
+    const under = new THREE.MeshStandardMaterial({ color: 0x0c0c0f, roughness: 0.9 });
+    // BoxGeometry face order: +x, -x, +y (top), -y (bottom), +z, -z.
+    const faces = (top: THREE.Material, side: THREE.Material = wall) => [side, side, top, under, side, side];
+    const normalTop = floor(lightSq, 0x141416);
+    const iceTop = floor(0xd8f3ff, 0x6fb3dc, { roughness: 0.12, metalness: 0.1, emissive: new THREE.Color(0x3a9ccc), emissiveIntensity: 0.12 });
+    const iceSide = new THREE.MeshStandardMaterial({ color: 0x9fd8f5, roughness: 0.1, transparent: true, opacity: 0.85 });
+    const spawnTop = floor(new THREE.Color(lightSq).multiplyScalar(0.85).getHex(), 0x0e0e10, { emissive: new THREE.Color(T.edge), emissiveIntensity: 0.03 });
+    const tower = new THREE.MeshStandardMaterial({ map: patternTexture(0x2a2d3a, 0xffc86b, 'tower'), roughness: 0.6, metalness: 0.3 });
+    const passageMat = new THREE.MeshStandardMaterial({ color: 0xff6ad5, roughness: 0.4, emissive: 0xff2fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 });
+    const mats: Record<string, THREE.Material | THREE.Material[]> = {
+      normal: faces(normalTop),
+      spawn: faces(spawnTop),
+      ice: faces(iceTop, iceSide),
+      highrise: faces(normalTop, tower),
       golden: new THREE.MeshStandardMaterial({ color: 0xffcf4d, roughness: 0.3, metalness: 0.8, emissive: 0x553300, emissiveIntensity: 0.3 }),
-      passage: new THREE.MeshStandardMaterial({ color: 0xff6ad5, roughness: 0.4, emissive: 0xff2fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 }),
+      passage: passageMat,
     };
-    const edgeMat = new THREE.LineBasicMaterial({ color: T.edge, transparent: true, opacity: 0.85 });
+    const edgeMat = new THREE.LineBasicMaterial({ color: T.edge, transparent: true, opacity: 0.9, toneMapped: false });
     this.goldenTiles = new Set(golden);
     for (const tile of layout.tiles) {
       const g = new THREE.Group();
       for (const bi of tile.boxes) {
         const b = layout.boxes[bi]!;
         const geo = boxGeometry(b);
-        const mesh = new THREE.Mesh(geo, mats[b.kind === 'passage' ? 'passage' : b.kind]);
+        const mesh = new THREE.Mesh(geo, mats[b.kind === 'passage' ? 'passage' : b.kind]!);
         mesh.position.set(b.x, b.y, b.z);
         mesh.castShadow = shadows; mesh.receiveShadow = shadows;
         mesh.userData.box = b;
@@ -138,7 +179,7 @@ export class LevelView {
     this.root.add(this.giftBody, this.giftRibbon);
 
     // Tripmines.
-    this.mines = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.18, 16), new THREE.MeshStandardMaterial({ color: 0x2a0a0a, emissive: 0xff2020, emissiveIntensity: 0.7, roughness: 0.3 }), Math.max(1, layout.tripmines.length));
+    this.mines = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.18, 16), new THREE.MeshStandardMaterial({ color: 0x1a1a1d, emissive: new THREE.Color(T.edge).lerp(new THREE.Color(0xff2020), 0.35), emissiveIntensity: 0.7, roughness: 0.3 }), Math.max(1, layout.tripmines.length));
     layout.tripmines.forEach((m, i) => {
       const r = TRIPMINE.radius * layout.tripmineScale;
       this.dummy.position.set(m.x, m.y, m.z); this.dummy.scale.set(r, 1, r); this.dummy.rotation.set(0, 0, 0); this.dummy.updateMatrix();

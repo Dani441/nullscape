@@ -157,7 +157,7 @@ export class Game {
         break;
       }
       case 'shield': if (m.id === net.id) { audio.play('shield'); this.fx.sphere([this.me.pos.x, this.me.pos.y + 1, this.me.pos.z], 1.6, 0x6fe3ff); } break;
-      case 'revived': if (m.ids.includes(net.id) && this.layout) { this.me.spawn(this.layout.spawn); this.sentVoid = false; this.flash('REVIVED'); } break;
+      case 'revived': if (m.ids.includes(net.id) && this.layout) { this.me.spawn(this.spawnPoint(this.layout)); this.sentVoid = false; this.flash('REVIVED'); } break;
       case 'beacon': {
         if (m.id === net.id) { this.flash('ESCAPED'); audio.play('beaconOpen'); }
         else { const who = app.lobby?.players.find((p) => p.id === m.id)?.name; this.onFeed(`${who} entered the beacon`); }
@@ -177,6 +177,7 @@ export class Game {
     this.level = new LevelView(layout, this.r.scene, m.golden, this.r.quality !== 'low');
     this.level.setGolden(m.golden);
     this.r.setTheme(layout.theme);
+    this.r.setLightning(m.params.level);
     this.physics.setBoxes(layout.boxes);
     this.physics.setBalls(layout.seamines.filter((s) => !m.seaminesGone?.includes(s.id)));
     for (const id of m.seaminesGone ?? []) this.level.hideSeamine(id);
@@ -190,7 +191,7 @@ export class Game {
     for (const p of m.passage) { const gen = this.level.addPassage(p.seed, p.at); this.passageBoxes.push(...gen.boxes); this.physics.addBoxes(gen.boxes); }
     if (m.collapse) { this.startCollapse(m.collapse.startAt, m.collapse.speed, true); for (const id of m.goldTaken) this.level.takeGold(id); }
     const me = this.meInfo();
-    this.me.spawn(layout.spawn);
+    this.me.spawn(this.spawnPoint(layout));
     this.me.dead = !(me?.alive ?? true);
     this.me.camYaw = Math.PI; this.me.camPitch = -0.3;
     this.sentVoid = false;
@@ -201,7 +202,17 @@ export class Game {
     this.flash(`LEVEL ${m.params.level}`);
   }
 
+  /** Players spawn spread around the spawn point instead of all on one spot. */
+  private spawnPoint(layout: LevelLayout) {
+    const players = app.lobby?.players ?? [];
+    const i = Math.max(0, players.findIndex((p) => p.id === net.id));
+    if (players.length <= 1) return layout.spawn;
+    const a = (i / players.length) * Math.PI * 2;
+    return { x: layout.spawn.x + Math.sin(a) * 1.6, y: layout.spawn.y, z: layout.spawn.z + Math.cos(a) * 1.6 };
+  }
+
   unloadLevel() {
+    this.physics?.setBalls([]);
     this.level?.dispose(); this.level = null; this.layout = null; this.active = false;
     this.enemies.clear(); this.fx.clear();
     for (const a of this.avatars.values()) a.dispose();
@@ -378,6 +389,7 @@ export class Game {
       this.updateCamera(dt, inBeacon);
       this.updateRadar(dt, now);
     }
+    if (!L || !this.level) this.lastPlaying = false; // diagnostics: not playing between levels
     this.fx.update(dt);
     this.darken = Math.max(0, this.darken - dt * 0.8);
     this.r.render(dt);

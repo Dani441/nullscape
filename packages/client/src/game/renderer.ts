@@ -84,12 +84,41 @@ export class Renderer {
     this.resize();
   }
 
+  // Background lightning from level 15, more frequent at higher levels (official wiki: Palettes).
+  private lightningLevel = 0;
+  private nextBolt = 0;
+  private flash = 0;
+  private bolt: THREE.Line | null = null;
+  private themeColor = new THREE.Color(0x7b5cff);
+  setLightning(level: number) { this.lightningLevel = level; this.nextBolt = 3 + Math.random() * 6; }
+  private updateLightning(dt: number) {
+    if (this.lightningLevel < 15) { this.flash = 0; if (this.bolt) this.bolt.visible = false; return; }
+    this.nextBolt -= dt;
+    if (this.nextBolt <= 0) {
+      const gap = Math.max(1.5, 14 - (this.lightningLevel - 15) * 0.25);
+      this.nextBolt = gap * (0.5 + Math.random());
+      this.flash = 1;
+      if (!this.bolt) {
+        this.bolt = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, fog: false, toneMapped: false }));
+        this.bolt.frustumCulled = false; this.scene.add(this.bolt);
+      }
+      const a = Math.random() * Math.PI * 2; const pts: number[] = [];
+      let x = Math.cos(a) * 380, y = 180 + Math.random() * 60, z = Math.sin(a) * 380;
+      for (let i = 0; i < 14; i++) { pts.push(x, y, z); x += (Math.random() - 0.5) * 40; y -= 18 + Math.random() * 14; z += (Math.random() - 0.5) * 40; }
+      this.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      (this.bolt.material as THREE.LineBasicMaterial).color.copy(this.themeColor).lerp(new THREE.Color(0xffffff), 0.6);
+    }
+    this.flash = Math.max(0, this.flash - dt * 3.5);
+    if (this.bolt) { this.bolt.visible = this.flash > 0.05; this.bolt.position.copy(this.camera.position); (this.bolt.material as THREE.LineBasicMaterial).opacity = this.flash; }
+  }
+
   setTheme(i: number) {
     const t = THEMES[i % THEMES.length]!;
     (this.scene.fog as THREE.FogExp2).color.setHex(t.fog);
     this.skyMat.uniforms.top!.value.setHex(t.fog);
     this.skyMat.uniforms.bottom!.value.setHex(t.sky);
     this.skyMat.uniforms.glow!.value.setHex(t.edge);
+    this.themeColor.setHex(t.edge);
     this.hemi.color.setHex(t.accent);
     this.renderer.setClearColor(t.sky);
   }
@@ -104,6 +133,8 @@ export class Renderer {
 
   render(dt: number) {
     this.skyMat.uniforms.time!.value += dt;
+    this.updateLightning(dt);
+    this.renderer.toneMappingExposure = 1.15 + this.flash * 0.9;
     this.sky.position.copy(this.camera.position);
     this.stars.position.copy(this.camera.position);
     this.renderer.render(this.scene, this.camera);

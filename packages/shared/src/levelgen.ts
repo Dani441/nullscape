@@ -60,6 +60,8 @@ export interface LevelParams {
   curses: string[];
   upgrades: string[];
   altars: AltarId[];
+  /** Palette index (THEMES) chosen by the server for this stretch of levels. */
+  palette?: number;
 }
 
 export interface LevelLayout {
@@ -470,7 +472,7 @@ export function generateLevel(params: LevelParams): LevelLayout {
 
   return {
     params,
-    theme: themeForLevel(level, params.seed),
+    theme: params.palette ?? themeForLevel(level, params.seed),
     boxes, tiles, gifts: giftsF, tripmines: minesF, pads, orbs, altars, rails,
     spawn: { x: 0, y: spawnTop + 1, z: 2.5 },
     beacon: { x: 0, y: spawnTop, z: -2 },

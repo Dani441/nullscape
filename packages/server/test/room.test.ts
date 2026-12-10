@@ -244,3 +244,22 @@ describe('Seamines, Hollow Tiles, Tantrum, Ouroboros, Joined Symphony', () => {
     room.dispose();
   });
 });
+
+describe('palettes', () => {
+  it('use the Early palettes first, then change every 3 levels', () => {
+    const { room, players } = setup(1);
+    room.handle(players[0]!.p, { t: 'start' });
+    voteAll(room, players);
+    const seen: number[] = [];
+    for (let lv = 1; lv <= 12; lv++) {
+      room.run!.level = lv;
+      (room as unknown as { startLevel(): void }).startLevel();
+      seen.push(room.lvl!.params.palette!);
+    }
+    expect(seen.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(seen.slice(3, 6)).toEqual([1, 1, 1]);
+    expect(seen[6]).toBe(seen[8]);
+    expect(seen[6]).toBeGreaterThanOrEqual(3);
+    room.dispose();
+  });
+});

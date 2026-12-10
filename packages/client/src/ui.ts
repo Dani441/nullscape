@@ -265,7 +265,8 @@ export class UI {
     const h = this.game.hud; const run = app.run; const L = app.lobby;
     const ic = (cls: string, text: string, tip = '') => `<span class="ic ${cls}" title="${esc(tip)}">${esc(text)}</span>`;
     const upgrades = Object.entries((run?.upgrades ?? []).reduce<Record<string, number>>((a, u) => ((a[u] = (a[u] ?? 0) + 1), a), {})).map(([u, n]) => ic('u', `${UPGRADE_BY_ID[u]?.name ?? u}${n > 1 ? ` ×${n}` : ''}`)).join('');
-    const curses = [...(run?.curses ?? []).map((c) => ic('c', CURSE_BY_ID[c]?.name ?? c)), ...(run?.tempCurses ?? []).map((c) => ic('c t', CURSE_BY_ID[c]?.name ?? c, 'temporary'))].join('');
+    const group = (list: string[]) => Object.entries(list.reduce<Record<string, number>>((a, c) => ((a[c] = (a[c] ?? 0) + 1), a), {}));
+    const curses = [...group(run?.curses ?? []).map(([c, n]) => ic('c', `${CURSE_BY_ID[c]?.name ?? c}${n > 1 ? ` ×${n}` : ''}`)), ...group(run?.tempCurses ?? []).map(([c, n]) => ic('c t', `${CURSE_BY_ID[c]?.name ?? c}${n > 1 ? ` ×${n}` : ''}`, 'temporary'))].join('');
     const enemies = Object.entries(run?.enemies ?? {}).map(([e, n]) => ic('e', `${ENEMY_BY_ID[e as EnemyId]?.name ?? e}${(n ?? 0) > 1 ? ` ×${n}` : ''}`)).join('') + Object.entries(run?.tempEnemies ?? {}).map(([e, n]) => ic('e t', `${ENEMY_BY_ID[e as EnemyId]?.name ?? e} ×${n}`, 'temporary')).join('');
     const team = (L?.players ?? []).map((p) => `<div class="pl"><span class="dot" style="background:${hex(p.color)}"></span>${esc(p.name)} ${!p.connected ? '⚠' : p.inBeacon ? '✦' : p.alive ? '' : '✖'}${p.shields ? ` 🛡${p.shields}` : ''}</div>`).join('');
     const meCls = L?.players.find((p) => p.id === net.id)?.cls ?? 'charger';
@@ -292,7 +293,7 @@ export class UI {
         ${h.hunk ? `<div class="hunk ${h.hunk.rage ? 'rage' : ''}">${h.hunk.rage ? 'RUN' : h.hunk.left}</div>` : ''}
         ${h.rain ? `<div class="center-msg" style="top:40%;color:#6fe3ff">${h.rain === 2 ? 'RAIN — STAY GROUNDED' : 'RAIN INCOMING'}</div>` : ''}
         ${input.layout === 'desktop' && !input.pointerLocked() ? '<div class="center-msg" style="top:auto;bottom:120px;font-size:13px;opacity:.6;font-weight:400">Click the game to control the camera · Esc to pause</div>' : ''}
-        ${input.layout === 'desktop' ? '<div class="crosshair"></div>' : ''}`;
+        ${input.layout === 'desktop' || meCls === 'grappler' ? '<div class="crosshair"></div>' : ''}`;
       this.hudEl.appendChild(this.feedEl);
     }
     const vig = this.root.querySelector('.vignette') as HTMLElement;

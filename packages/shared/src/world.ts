@@ -61,13 +61,22 @@ export function dist3(a: [number, number, number] | { x: number; y: number; z: n
   return Math.hypot(ax - bx, ay - by, az - bz);
 }
 
-export const THEMES = [
-  { name: 'Null', sky: 0x07060f, fog: 0x120c26, tile: 0x1b1730, edge: 0x7b5cff, gift: 0x3a1f7a, accent: 0xb48cff },
-  { name: 'Ember', sky: 0x0d0505, fog: 0x2a0d0a, tile: 0x2a1614, edge: 0xff6a3d, gift: 0x170808, accent: 0xffa14d },
-  { name: 'Abyss', sky: 0x020812, fog: 0x06203a, tile: 0x10223a, edge: 0x2ec5ff, gift: 0x06121d, accent: 0x6fe3ff },
-  { name: 'Bloom', sky: 0x0c0610, fog: 0x2b0f2c, tile: 0x2a1530, edge: 0xff4fd8, gift: 0x16061a, accent: 0xff9be9 },
-  { name: 'Verdant', sky: 0x03090a, fog: 0x0b2620, tile: 0x13281f, edge: 0x3dffb0, gift: 0x06140e, accent: 0x9dffd5 },
-  { name: 'Static', sky: 0x080808, fog: 0x1c1c1c, tile: 0x222225, edge: 0xe8e8e8, gift: 0x0c0c0c, accent: 0xffffff },
-  { name: 'Dusk', sky: 0x0a0612, fog: 0x2a1a3a, tile: 0x2b2140, edge: 0xffc86b, gift: 0x140d1f, accent: 0xffe2a8 },
-  { name: 'Rust', sky: 0x0a0703, fog: 0x2a1c08, tile: 0x2c2214, edge: 0xd6a03c, gift: 0x171006, accent: 0xf2cd7a },
+/**
+ * Level palettes. Light colours are the original's documented palette colours (official wiki:
+ * Palettes — names and normalised hex values); everything derived from them (sky, fog, tile tint,
+ * gift body) is our own choice. Tiles keep a black-and-white checkerboard floor in every palette
+ * (TV Tropes: Nullscape), with the palette tinting the light, trims, gifts and Tripmines.
+ */
+const PALETTE_LIGHTS: [string, number][] = [
+  ['Early', 0x14b9b9], ['Early2', 0xb9b914], ['Early3', 0x5c925c],
+  ['Mid1', 0x7e27d4], ['Cyan', 0x0acece], ['Pink', 0xce0ace], ['Green', 0x4cdb4c], ['Yellow', 0xe4c808], ['Red', 0xdb4c4c],
+  ['Weird', 0x972f97], ['Weird2', 0xb914b9], ['Weird3', 0x4c4cdb],
+  ['End1', 0x6c6c6c],
 ];
+const scale = (c: number, k: number) => (Math.min(255, Math.round(((c >> 16) & 255) * k)) << 16) | (Math.min(255, Math.round(((c >> 8) & 255) * k)) << 8) | Math.min(255, Math.round((c & 255) * k));
+export const THEMES = PALETTE_LIGHTS.map(([name, light]) => ({
+  name, sky: scale(light, 0.035), fog: scale(light, 0.13), tile: scale(light, 0.16), edge: light, gift: 0x0b0b0d, accent: scale(light, 1.35),
+}));
+/** Palette groups used by level range (tuned: the wiki only says palettes change every few levels, randomly). */
+export const PALETTE_GROUPS = { early: [0, 1, 2], mid: [3, 4, 5, 6, 7, 8], weird: [9, 10, 11], end: [12] };
+

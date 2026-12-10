@@ -14,6 +14,22 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Changed 10 Dec 2026 (second pass)
+
+- **Platforms restyled to match the original's look:** black-and-white checkerboard floors on every tile
+  (TV Tropes: Nullscape), dark walls and glowing trim tinted by the level **palette**. Palettes now use the
+  original's documented palette colours (official wiki: Palettes) — the Early palettes for levels 1–6, then a
+  random palette every 3 levels (Mid, Weird later, End1 rarely from 50; grouping and timing tuned). Gifts are
+  black with palette-coloured ribbons; Tripmines glow in the palette colour. Ice tiles get an icy checkerboard.
+- **Background lightning** from level 15, more frequent at higher levels (official wiki: Palettes).
+- Fixes: duplicate curses now show as one chip with ×N; phone/tablet HUD chips are smaller and can no longer
+  cover half the screen; Grapplers on touch get a crosshair; players spawn spread around the spawn point
+  instead of inside each other; Seamine colliders are cleared between levels; diagnostics no longer report
+  "playing" during intermissions; the debug `curse` command respects stack caps.
+- Verified: a late joiner during an intermission receives lobby → run → intermission in order (scripted test).
+- Production diagnostics (build bf9366f, touch Safari): no client errors or stuck reports, steady 30 fps,
+  ~250 ms ping to the Render region.
+
 ## Added 10 Dec 2026
 
 - **Seamines** (level 10, 15 on Casual): large floating mines you can stand on. Touching one arms it; after a
@@ -107,7 +123,8 @@ Updated with every change. "Tested" means covered by automated tests or verified
 ## Known bugs / rough edges
 
 - Remote players can briefly overlap each other at spawn (no player-player collision, as in the original).
-- Grappler aim uses the camera centre; on touch there's no crosshair yet.
+- Grappler aim uses the camera centre (a crosshair is shown on touch too).
 - Fonts load from Google Fonts; if blocked the UI falls back to system fonts.
 - Client bundle is a single ~2.9 MB chunk (~1 MB gzipped, Rapier WASM inlined); first load on slow mobile networks takes a few seconds.
-- Leaving and rejoining a lobby during an intermission shows the intermission only after the next update.
+- High ping (~250 ms from Qatar to the Render region) makes enemy hits feel late: enemies are drawn ~110 ms
+  behind the server, plus network delay. A closer Render region would help (see HOSTING.md).

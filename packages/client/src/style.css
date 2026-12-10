@@ -154,3 +154,10 @@ table.lb td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .touch .btns { transform: scale(0.85); transform-origin: bottom right; }
 }
 .rotate-hint { position: absolute; bottom: 45%; left: 0; right: 0; text-align: center; font-size: 13px; color: var(--dim); pointer-events: none; }
+
+/* Phones / small screens: keep the enemy/curse/upgrade chips from covering the view. */
+@media (max-width: 900px), (max-height: 500px) {
+  .hud .tr { max-width: calc(50vw - 48px); max-height: 46vh; overflow: hidden; gap: 3px; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+  .hud .ic { font-size: 9px; padding: 1px 4px; }
+  .hud .icons { gap: 2px; }
+}

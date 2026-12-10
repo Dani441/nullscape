@@ -22,7 +22,7 @@ import { growthSteps } from '@shared/content/progression';
 import type { Anim, ClientMsg, IntermissionInfo, LobbyInfo, PlayerPublic, RunInfo, RunSummary, ServerMsg, Vec3 } from '@shared/protocol';
 import { Rng } from '@shared/rng';
 import { curseOffers, enemyOffers, goldYield, intermissionsBefore, pickAltars, rerollsAt, shopOffers, type IntermissionKind } from '@shared/rules';
-import { collapseDuration, collapseSpeed, groundBelow, isTileGone, overVoid } from '@shared/world';
+import { PALETTE_GROUPS, collapseDuration, collapseSpeed, groundBelow, isTileGone, overVoid } from '@shared/world';
 import {
   ArmedSeamine, Baby, Bell, Cadence, Enemy, Flesh, Guardian, Hunk, Husk, ICBM, Implosion, Kolona, Mart, Operator, Scrapmaw, Sigil, Springer, Telefragger, Voidbreaker,
   mergeMarts, placeAt, resetRingState, spawnPosition,
@@ -96,6 +96,7 @@ interface RunState {
   giftsTotal: number;
   goldTotal: number;
   deaths: Record<string, number>;
+  palette: { index: number; until: number };
 }
 
 interface LevelState {
@@ -294,14 +295,14 @@ export class Room {
     if (cmd === 'level' && r) { r.level = arg ?? 10; this.broadcastRun(); }
     if (cmd === 'beacon' && L && L.collapse) { L.beaconOpen = true; p.inBeacon = true; L.someoneBeaconed = true; this.broadcast({ t: 'beacon', id: p.id }); this.broadcastLobby(); }
     if (cmd === 'enemy' && r && arg !== undefined) { const e = ENEMIES[arg]; if (e) this.addEnemy(e.id, false); this.broadcastRun(); }
-    if (cmd === 'curse' && r && arg !== undefined) { const c = CURSES[arg]; if (c) this.addCurse(c.id); this.broadcastRun(); }
+    if (cmd === 'curse' && r && arg !== undefined) { const c = CURSES[arg]; if (c && r.curses.filter((x) => x === c.id).length < c.maxStack) this.addCurse(c.id); this.broadcastRun(); }
   }
 
   // ------------------------------------------------------------ run lifecycle
   startRun() {
     this.run = {
       level: 1, gold: 0, enemies: {}, tempEnemies: {}, curses: [], tempCurses: [], tempCursesNext: [], upgrades: [], rerolls: rerollsAt(1), wishes: 0,
-      cooldowns: {}, greed: 0, temporaryYield: 0, chaosPending: false, giftsTotal: 0, goldTotal: 0, deaths: {},
+      cooldowns: {}, greed: 0, temporaryYield: 0, chaosPending: false, giftsTotal: 0, goldTotal: 0, deaths: {}, palette: { index: 0, until: 0 },
     };
     if (this.difficulty === 'casual') this.run.upgrades.push('grace_wings');
     for (const p of this.players.values()) { p.alive = true; p.inBeacon = false; p.deaths = 0; p.totalGifts = 0; }
@@ -466,9 +467,15 @@ export class Room {
 
   private startLevel() {
     const r = this.run!;
+    // Palette changes every 3 levels: Early palettes first, then random Mid / Weird ones, End late (tuned).
+    if (r.level > r.palette.until) {
+      const g = r.level <= 6 ? PALETTE_GROUPS.early : r.level >= 50 && this.rng.chance(0.4) ? PALETTE_GROUPS.end : r.level >= 20 && this.rng.chance(0.35) ? PALETTE_GROUPS.weird : PALETTE_GROUPS.mid;
+      const pool = g.length > 1 ? g.filter((x) => x !== r.palette.index) : g;
+      r.palette = { index: r.level <= 6 ? PALETTE_GROUPS.early[Math.floor((r.level - 1) / 3) % 3]! : this.rng.pick(pool), until: r.level + 2 };
+    }
     const params: LevelParams = {
       seed: randomInt(1, 2 ** 31), level: r.level, difficulty: this.difficulty, playerCount: Math.max(1, this.connectedPlayers.length),
-      curses: this.allCurses(), upgrades: r.upgrades, altars: pickAltars(this.rng, r.level, r),
+      curses: this.allCurses(), upgrades: r.upgrades, altars: pickAltars(this.rng, r.level, r), palette: r.palette.index,
     };
     const layout = generateLevel(params);
     this.lvl = {
