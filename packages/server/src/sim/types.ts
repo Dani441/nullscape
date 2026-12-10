@@ -22,6 +22,8 @@ export interface SimPlayer {
   history: { t: number; p: Vec3 }[];
   fleshedUntil: number;
   invulnUntil: number;
+  /** Ouroboros: Husks can't kill this player until then. */
+  huskSafeUntil: number;
 }
 
 export interface SimCtx {
@@ -47,4 +49,10 @@ export interface SimCtx {
   infectTile: (tileId: number) => void;
   infected: Set<number>;
   cleanseNear: (x: number, z: number, r: number) => void;
+  /** Hollow Tiles: damage tiles around a blast. */
+  damageTiles: (x: number, z: number, r: number) => void;
+  /** Bells in the level (Joined Symphony chains instruments to them). */
+  bells: () => { id: number; pos: Vec3 }[];
+  /** Joined Symphony: a chained Bell was rung. */
+  onBellRung: (bellId: number, by: SimPlayer) => void;
 }

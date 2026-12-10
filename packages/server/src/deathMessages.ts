@@ -21,6 +21,8 @@ const LINES: Record<string, string[]> = {
   sigil: ['{p} was burned by Sigil.'],
   scrapmaw: ['{p} became red mist.', 'Scrapmaw ran over {p}.'],
   tripmine: ['{p} stepped on a Tripmine.'],
+  seamine: ['{p} bumped into a Seamine.', '{p} was too close to the blast.'],
+  hunk: ['{p} let the timer run out.', 'The Hunk flattened {p}.'],
   void: ['{p} fell into the void.', '{p} was consumed by the void.'],
   void_implosion: ['{p} was imploded.'],
   sorrow: ['{p} melted in the rain.'],

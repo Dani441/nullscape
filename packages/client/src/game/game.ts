@@ -26,7 +26,7 @@ export interface HudState {
   remaining: number; total: number; collapse: boolean; beaconOpen: boolean; countdown: number;
   prompt: string; dead: boolean; inBeacon: boolean; spectating: string; spirit: number; glide: number; charge: number;
   fleshed: boolean; panic: boolean; shields: number; centerMsg: string; operator: { state: string; left: number } | null; kolona: { show: number; count: number } | null;
-  darken: number; huskPresence: boolean; rain: number; ability: string;
+  darken: number; huskPresence: boolean; rain: number; ability: string; hunk: { left: number; rage: boolean } | null; heavyFlesh: boolean;
 }
 
 export class Game {
@@ -111,7 +111,7 @@ export class Game {
   }
 
   private emptyHud(): HudState {
-    return { remaining: 0, total: 0, collapse: false, beaconOpen: false, countdown: 0, prompt: '', dead: false, inBeacon: false, spectating: '', spirit: 0, glide: 0, charge: 0, fleshed: false, panic: false, shields: 0, centerMsg: '', operator: null, kolona: null, darken: 0, huskPresence: false, rain: 0, ability: '' };
+    return { remaining: 0, total: 0, collapse: false, beaconOpen: false, countdown: 0, prompt: '', dead: false, inBeacon: false, spectating: '', spirit: 0, glide: 0, charge: 0, fleshed: false, panic: false, shields: 0, centerMsg: '', operator: null, kolona: null, darken: 0, huskPresence: false, rain: 0, ability: '', hunk: null, heavyFlesh: false };
   }
 
   get myId() { return net.id; }
@@ -178,6 +178,9 @@ export class Game {
     this.level.setGolden(m.golden);
     this.r.setTheme(layout.theme);
     this.physics.setBoxes(layout.boxes);
+    this.physics.setBalls(layout.seamines.filter((s) => !m.seaminesGone?.includes(s.id)));
+    for (const id of m.seaminesGone ?? []) this.level.hideSeamine(id);
+    for (const b of m.broken ?? []) this.physics.removeBoxes(this.level.breakTile(b.tile, b.until));
     this.startAt = m.startAt;
     this.loadedAt = performance.now();
     this.collapse = null; this.beaconOpen = false; this.passageBoxes = []; this.removedPads.clear();
@@ -242,7 +245,7 @@ export class Game {
       case 'launch': if (d.id === net.id) this.me.applyImpulse(v('v')); break;
       case 'correct': this.me.teleport(v('p')); break;
       case 'rescue': this.me.teleport(v('p')); this.sentVoid = false; this.flash('SAVED BY THE ÆGIS'); break;
-      case 'fleshed': this.me.fleshedUntil = d.until as number; audio.play('fleshed'); break;
+      case 'fleshed': this.me.fleshedUntil = d.until as number; if (d.heavy) this.me.heavyUntil = d.until as number; audio.play('fleshed'); break;
       case 'panic': this.me.panicUntil = d.until as number; this.flash('PANIC!'); break;
       case 'radar': this.radarUntil = net.serverNow() + (d.duration as number); this.chanceRadarUntil = this.radarUntil; break;
       case 'padsRemoved': this.level?.removePads(d.ids as number[]); for (const id of d.ids as number[]) this.removedPads.add(id); break;
@@ -252,7 +255,16 @@ export class Game {
       case 'laser': this.fx.beam(v('a'), v('b'), (d.color as number) ?? 0xff4fd8, 0.12, 0.3); audio.play('laser', near(v('a'))); break;
       case 'mineExplode': { const mm = this.layout?.tripmines[d.id as number]; this.level?.destroyMine(d.id as number); if (mm) { this.fx.sphere([mm.x, mm.y, mm.z], 2, 0xff4020); audio.play('explosion', near([mm.x, mm.y, mm.z])); } break; }
       case 'mineDestroyed': { this.level?.destroyMine(d.id as number); if (d.by === net.id) this.me.addChargePenalty(); const mm = this.layout?.tripmines[d.id as number]; if (mm) this.fx.burst([mm.x, mm.y, mm.z], 0xff4020, 16, 5); break; }
-      case 'infected': this.level?.setInfected(d.tiles as number[]); break;
+      case 'infected': this.level?.setInfected(d.tiles as number[], (d.heavy as number[]) ?? []); break;
+      case 'seamineArm': this.level?.hideSeamine(d.id as number); this.physics.removeBall(d.id as number); audio.play('icbmLock', 0.7); break;
+      case 'seamineBoom': this.fx.sphere(v('p'), d.r as number, 0xff5a1a, 0.6); this.fx.burst(v('p'), 0xffa040, 50, 14, 0.6, 1.2); audio.play('explosion', near(v('p'))); break;
+      case 'tilesBroken': for (const t of d.tiles as number[]) { const tile = this.layout?.tiles[t]; this.physics.removeBoxes(this.level?.breakTile(t, d.until as number) ?? []); if (tile) this.fx.burst([tile.cx, tile.top, tile.cz], 0xc9c3b8, 24, 6); } audio.play('crumble', 0.8); break;
+      case 'tileRestored': { const ids = this.level?.restoreTile(d.tile as number) ?? []; if (this.layout) this.physics.addBoxes(ids.map((i) => this.layout!.boxes[i]!)); break; }
+      case 'babyRage': audio.play('babyScream', 1); if (d.p) this.fx.ring(v('p'), 3, 0xff1010, 0.6); break;
+      case 'babyCalm': break;
+      case 'hunkAppear': audio.play('kolonaShow'); this.flash('THE HUNK JOINS THE LINE — TOUCH IT'); break;
+      case 'hunkCollected': this.fx.burst(v('p'), 0xffb347, 30, 6); audio.play('instrument'); this.flash('HUSKS CAN\'T TOUCH YOU'); break;
+      case 'hunkRage': audio.play('cadenceRage'); this.flash('THE HUNK IS ENRAGED — RUN'); break;
       case 'beaconOpen': this.beaconOpen = true; audio.play('beaconOpen'); this.flash('THE BEACON OPENS'); break;
       case 'operatorDing': audio.play('operator'); break;
       case 'kolonaShow': audio.play('kolonaShow'); break;
@@ -310,6 +322,7 @@ export class Game {
           cls: meInfo?.cls ?? 'charger', upgrades: meInfo?.cls === 'prisoner' ? [] : app.run?.upgrades ?? [], curses: [...(app.run?.curses ?? []), ...(app.run?.tempCurses ?? [])], layout: L,
           pads: () => this.level!.pads().filter((p) => !this.removedPads.has(p.id)), grappleTargets: () => this.enemies.grappleTargets(),
           fallen: (t: number) => this.level!.isFallen(t), serverNow: now, camera: this.r.camera,
+          lowGravity: this.enemies.nearWaterPlanet(this.me.pos, [...(app.run?.curses ?? []), ...(app.run?.tempCurses ?? [])].includes('water_planet')),
         };
         // Fixed 1/60 s steps: movement runs at real-time speed even when the frame rate is low.
         const steps = Math.min(15, Math.max(1, Math.ceil(dt / (1 / 60) - 0.01)));
@@ -357,7 +370,7 @@ export class Game {
       // Cadence instruments.
       const cad = this.enemies.cadence();
       this.level.setInstruments(cad?.instruments ?? []);
-      if (cad && playing) for (const i of cad.instruments) if (this.me.pos.distanceTo(new THREE.Vector3(...i.p)) < 1.8) net.send({ t: 'instrument', id: i.id });
+      if (cad && playing) for (const i of cad.instruments) if (!i.bell && this.me.pos.distanceTo(new THREE.Vector3(...i.p)) < 1.8) net.send({ t: 'instrument', id: i.id });
       this.enemies.viewTarget = this.spectateTarget();
       const radarOn = now < this.radarUntil; const up = app.run?.upgrades ?? []; const chanceRadar = now < this.chanceRadarUntil;
       this.enemies.update(renderT, dt, radarOn && (up.includes('radar_enemies') || chanceRadar));
@@ -526,6 +539,8 @@ export class Game {
     const hud = this.enemies.hudFor(net.id);
     h.operator = hud.operator && hud.operator.s !== 'away' ? { state: hud.operator.s, left: hud.operator.x?.[0] ?? 1 } : null;
     h.kolona = hud.kolona && (hud.kolona.s === 'show' || hud.kolona.s === 'count' || hud.kolona.s === 'strike') ? { show: hud.kolona.x?.[0] ?? 0, count: hud.kolona.x?.[1] ?? 0 } : null;
+    h.hunk = hud.hunk && (hud.hunk.s === 'follow' || hud.hunk.s === 'enraged') ? { left: Math.ceil(hud.hunk.x?.[0] ?? 0), rage: hud.hunk.s === 'enraged' } : null;
+    h.heavyFlesh = this.me.heavyUntil > now;
     h.darken = this.darken;
     h.huskPresence = curses.includes('husk_presence');
     h.rain = now < this.rainUntil ? 2 : now < this.rainWarnUntil ? 1 : 0;

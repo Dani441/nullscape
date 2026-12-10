@@ -16,7 +16,7 @@ import { ENEMIES } from '@shared/content/enemies';
 import { CLASS_BY_ID } from '@shared/content/classes';
 import { UPGRADE_BY_ID, upgradePrice } from '@shared/content/upgrades';
 import type { ClassId, Difficulty, EnemyId } from '@shared/content/types';
-import { GIFT, MOVE, NET, TRIPMINE } from '@shared/constants';
+import { GIFT, MOVE, NET, SEAMINE, TRIPMINE } from '@shared/constants';
 import { generateLevel, generatePassage, type Box, type LevelLayout, type LevelParams } from '@shared/levelgen';
 import { growthSteps } from '@shared/content/progression';
 import type { Anim, ClientMsg, IntermissionInfo, LobbyInfo, PlayerPublic, RunInfo, RunSummary, ServerMsg, Vec3 } from '@shared/protocol';
@@ -24,7 +24,7 @@ import { Rng } from '@shared/rng';
 import { curseOffers, enemyOffers, goldYield, intermissionsBefore, pickAltars, rerollsAt, shopOffers, type IntermissionKind } from '@shared/rules';
 import { collapseDuration, collapseSpeed, groundBelow, isTileGone, overVoid } from '@shared/world';
 import {
-  Baby, Bell, Cadence, Enemy, Flesh, Guardian, Husk, ICBM, Implosion, Kolona, Mart, Operator, Scrapmaw, Sigil, Springer, Telefragger, Voidbreaker,
+  ArmedSeamine, Baby, Bell, Cadence, Enemy, Flesh, Guardian, Hunk, Husk, ICBM, Implosion, Kolona, Mart, Operator, Scrapmaw, Sigil, Springer, Telefragger, Voidbreaker,
   mergeMarts, placeAt, resetRingState, spawnPosition,
 } from './sim/enemies';
 import type { SimCtx, SimPlayer } from './sim/types';
@@ -57,6 +57,7 @@ export class Player implements SimPlayer {
   history: { t: number; p: Vec3 }[] = [];
   fleshedUntil = 0;
   invulnUntil = 0;
+  huskSafeUntil = 0;
   panicUntil = 0;
   overVoidSince = 0;
   airborneSince = 0;
@@ -120,6 +121,14 @@ interface LevelState {
   completedAt: number;
   goldenPaid: Set<number>;
   removedPads: Set<number>;
+  /** Seamines that have been armed (and then exploded); they never respawn. */
+  seaminesGone: Set<number>;
+  /** Hollow Tiles: accumulated damage and temporarily broken tiles (tile → regenerates at). */
+  tileDamage: Map<number, number>;
+  broken: Map<number, number>;
+  /** Mass Infection: when each tile got infected, and tiles turned into Heavy Flesh. */
+  infectedAt: Map<number, number>;
+  heavy: Set<number>;
 }
 
 export interface RoomHooks {
@@ -213,6 +222,7 @@ export class Room {
     return {
       t: 'level', params: L.params, startAt: L.startAt, collected: [...L.collected], goldTaken: [...L.goldTaken], collapse: L.collapse,
       usedAltars: [...L.usedAltars], passage: L.passage.map((x) => ({ seed: x.seed, at: x.at })), golden: L.layout.tiles.filter((t) => t.golden).map((t) => t.id),
+      seaminesGone: [...L.seaminesGone], broken: [...L.broken].map(([tile, until]) => ({ tile, until })),
     };
   }
 
@@ -284,6 +294,7 @@ export class Room {
     if (cmd === 'level' && r) { r.level = arg ?? 10; this.broadcastRun(); }
     if (cmd === 'beacon' && L && L.collapse) { L.beaconOpen = true; p.inBeacon = true; L.someoneBeaconed = true; this.broadcast({ t: 'beacon', id: p.id }); this.broadcastLobby(); }
     if (cmd === 'enemy' && r && arg !== undefined) { const e = ENEMIES[arg]; if (e) this.addEnemy(e.id, false); this.broadcastRun(); }
+    if (cmd === 'curse' && r && arg !== undefined) { const c = CURSES[arg]; if (c) this.addCurse(c.id); this.broadcastRun(); }
   }
 
   // ------------------------------------------------------------ run lifecycle
@@ -464,11 +475,12 @@ export class Room {
       params, layout, startAt: now() + COUNTDOWN, collected: new Set(), goldTaken: new Set(), collapse: null, usedAltars: new Set(), lastEcho: null,
       passage: [], enemies: [], beaconOpen: false, someoneBeaconed: false, infected: new Set(), destroyedMines: new Set(), bubbles: [],
       heavyLock: { owner: null, until: 0 }, enraged: this.hasCurse('vandalism'), sorrowT: 18, implosionT: 0, completedAt: 0, goldenPaid: new Set(), removedPads: new Set(),
+      seaminesGone: new Set(), tileDamage: new Map(), broken: new Map(), infectedAt: new Map(), heavy: new Set(),
     };
     resetRingState();
     const baseShields = this.hasUpgrade('shield') ? 1 : 0;
     for (const p of this.players.values()) {
-      p.alive = p.connected; p.inBeacon = false; p.shields = baseShields; p.voidShields = 0; p.levelGifts = 0; p.fleshedUntil = 0; p.panicUntil = 0;
+      p.alive = p.connected; p.inBeacon = false; p.shields = baseShields; p.voidShields = 0; p.levelGifts = 0; p.fleshedUntil = 0; p.panicUntil = 0; p.huskSafeUntil = 0;
       p.pos = [layout.spawn.x, layout.spawn.y, layout.spawn.z]; p.history = []; p.lastStateAt = 0; p.statue = null; p.protectedBy.clear();
     }
     this.spawnEnemies();
@@ -520,6 +532,8 @@ export class Room {
           case 'husk': {
             const per = (extreme ? 2 : 1) * (1 + growthSteps('husk_growth', r.level)) + (r.level >= 25 ? 1 : 0);
             for (const p of players) for (let k = 0; k < per; k++) L.enemies.push(new Husk(p.id, i * per + k));
+            // Ouroboros: one Hunk per player, at the back of the whole Husk line.
+            if (i === 0 && this.hasCurse('ouroboros')) for (const p of players) L.enemies.push(new Hunk(p.id, () => n * per - 1));
             break;
           }
           case 'operator': if (i === 0) for (const p of players) L.enemies.push(new Operator(p.id, this.hasCurse('malfunction'))); break;
@@ -533,7 +547,7 @@ export class Room {
 
   private solidBoxes = (): Box[] => {
     const L = this.lvl!; const t = now();
-    const out = L.layout.boxes.filter((b) => !isTileGone(L.layout, b.tile, L.collapse, t));
+    const out = L.layout.boxes.filter((b) => !isTileGone(L.layout, b.tile, L.collapse, t) && !L.broken.has(b.tile));
     for (const ps of L.passage) if (t - ps.at < 30) out.push(...ps.boxes);
     return out;
   };
@@ -547,9 +561,17 @@ export class Room {
       guardiansEnraged: L.enraged,
       kill: (p, cause, opts) => this.kill(p as Player, cause, opts?.bypassShield),
       fx: (kind, data, to) => { const m: ServerMsg = { t: 'fx', kind, data }; if (to) { const pl = this.players.get(to); if (pl) this.send(pl, m); } else this.broadcast(m); },
-      infectTile: (id) => { if (!L.infected.has(id)) { L.infected.add(id); } },
+      infectTile: (id) => { if (!L.infected.has(id)) { L.infected.add(id); L.infectedAt.set(id, t); } },
       infected: L.infected,
-      cleanseNear: (x, z, rad) => { for (const id of [...L.infected]) { const tile = L.layout.tiles[id]; if (tile && Math.hypot(tile.cx - x, tile.cz - z) < rad + 4) L.infected.delete(id); } },
+      cleanseNear: (x, z, rad) => { for (const id of [...L.infected]) { const tile = L.layout.tiles[id]; if (tile && Math.hypot(tile.cx - x, tile.cz - z) < rad + 4) { L.infected.delete(id); L.heavy.delete(id); L.infectedAt.delete(id); } } },
+      damageTiles: (x, z, rad) => this.damageTiles(x, z, rad),
+      bells: () => L.enemies.filter((e): e is Bell => e instanceof Bell && !e.dead).map((b) => ({ id: b.id, pos: b.pos })),
+      onBellRung: (bellId, by) => {
+        for (const e of L.enemies) if (e instanceof Cadence) {
+          const id = e.collectChained(bellId);
+          if (id !== null) this.broadcast({ t: 'fx', kind: 'instrument', data: { id, by: by.id, chained: true } });
+        }
+      },
     };
   }
 
@@ -821,6 +843,8 @@ export class Room {
     if (!L || (this.phase !== 'playing' && this.phase !== 'collapse')) return;
     if (t >= L.startAt) {
       const ctx = this.ctx();
+      const cadence = L.enemies.find((e): e is Cadence => e instanceof Cadence);
+      for (const e of L.enemies) if (e instanceof Bell) e.chainedTo = cadence?.chainedFor(e.id) ?? null;
       for (const e of L.enemies) if (!e.dead) e.update(dt, ctx);
       mergeMarts(L.enemies, ctx);
       L.enemies = L.enemies.filter((e) => !e.dead);
@@ -844,11 +868,24 @@ export class Room {
           else { L.destroyedMines.add(m.id); this.broadcast({ t: 'fx', kind: 'mineExplode', data: { id: m.id } }); this.kill(p, 'tripmine'); }
         }
       }
-      // Flesh infection.
+      // Seamines: touching one arms it (they can be stood on, so the top counts as touching).
+      for (const m of L.layout.seamines) {
+        if (L.seaminesGone.has(m.id)) continue;
+        if (Math.hypot(m.x - p.pos[0], m.y - (p.pos[1] + 0.9), m.z - p.pos[2]) < m.r + 1.05) {
+          L.seaminesGone.add(m.id);
+          L.enemies.push(new ArmedSeamine(m.id, [m.x, m.y, m.z], m.r, p.id));
+          this.broadcast({ t: 'fx', kind: 'seamineArm', data: { id: m.id, fuse: SEAMINE.fuse } });
+        }
+      }
+      // Flesh infection (Heavy Flesh with Mass Infection: longer, and blocks abilities).
       const under = p.grounded ? groundBelow(solid, p.pos[0], p.pos[2], p.pos[1]) : null;
       if (under && under.tile > 0) {
-        if (L.infected.has(under.tile) && p.panicUntil < t) { if (p.fleshedUntil < t) this.send(p, { t: 'fx', kind: 'fleshed', data: { until: t + 3 } }); p.fleshedUntil = t + 3; }
-        else if (p.fleshedUntil > t) L.infected.add(under.tile);
+        if (L.infected.has(under.tile) && p.panicUntil < t) {
+          const heavy = L.heavy.has(under.tile); const dur = heavy ? 6 : 3;
+          if (p.fleshedUntil < t + dur - 0.5) this.send(p, { t: 'fx', kind: 'fleshed', data: { until: t + dur, heavy } });
+          p.fleshedUntil = Math.max(p.fleshedUntil, t + dur);
+        }
+        else if (p.fleshedUntil > t) { L.infected.add(under.tile); if (!L.infectedAt.has(under.tile)) L.infectedAt.set(under.tile, t); }
       }
       // Oblivion.
       if (this.hasCurse('oblivion')) {
@@ -863,6 +900,11 @@ export class Room {
       }
       if (!p.grounded) { if (!p.airborneSince) p.airborneSince = t; } else p.airborneSince = 0;
     }
+    // Mass Infection (Patch 5.1): tiles infected for a few seconds become Heavy Flesh.
+    if (this.hasCurse('mass_infection')) for (const id of L.infected) if (!L.heavy.has(id) && t - (L.infectedAt.get(id) ?? t) > 4) L.heavy.add(id);
+    for (const id of [...L.infectedAt.keys()]) if (!L.infected.has(id)) L.infectedAt.delete(id);
+    // Hollow Tiles: broken tiles regenerate.
+    for (const [tile, until] of L.broken) if (t >= until) { L.broken.delete(tile); L.tileDamage.delete(tile); this.broadcast({ t: 'fx', kind: 'tileRestored', data: { tile } }); }
     // Sorrow: upward rain kills anyone airborne.
     if (this.hasCurse('sorrow')) {
       L.sorrowT -= dt;
@@ -884,6 +926,25 @@ export class Room {
     }
   }
 
+  /** Hollow Tiles: blast centre breaks tiles at once, the outer ring needs two hits. Spawn never breaks. */
+  private damageTiles(x: number, z: number, r: number) {
+    const L = this.lvl; if (!L) return;
+    const t = now(); const broke: number[] = [];
+    for (const tile of L.layout.tiles) {
+      if (tile.id === 0 || L.broken.has(tile.id) || isTileGone(L.layout, tile.id, L.collapse, t)) continue;
+      let best = Infinity;
+      for (const bi of tile.boxes) {
+        const b = L.layout.boxes[bi]!;
+        best = Math.min(best, Math.hypot(Math.max(0, Math.abs(x - b.x) - b.hx), Math.max(0, Math.abs(z - b.z) - b.hz)));
+      }
+      if (best > r) continue;
+      const dmg = (L.tileDamage.get(tile.id) ?? 0) + (best < r * 0.5 ? 1 : 0.5);
+      L.tileDamage.set(tile.id, dmg);
+      if (dmg >= 1) { L.broken.set(tile.id, t + 5); broke.push(tile.id); }
+    }
+    if (broke.length) this.broadcast({ t: 'fx', kind: 'tilesBroken', data: { tiles: broke, until: t + 5 } });
+  }
+
   private snapshot(t: number) {
     const L = this.lvl!;
     const players = [...this.players.values()].filter((p) => p.connected).map((p) => ({
@@ -892,8 +953,8 @@ export class Room {
     const enemies = L.enemies.filter((e) => e.state !== 'gone' && !(e.state === 'away' && !e.target)).map((e) => e.snap());
     this.broadcast({ t: 'snap', at: t, players, enemies });
     if (L.infected.size || this.lastInfectedSent) {
-      const key = [...L.infected].sort().join(',');
-      if (key !== this.lastInfectedSent) { this.lastInfectedSent = key; this.broadcast({ t: 'fx', kind: 'infected', data: { tiles: [...L.infected] } }); }
+      const key = [...L.infected].sort().join(',') + '|' + [...L.heavy].sort().join(',');
+      if (key !== this.lastInfectedSent) { this.lastInfectedSent = key; this.broadcast({ t: 'fx', kind: 'infected', data: { tiles: [...L.infected], heavy: [...L.heavy] } }); }
     }
   }
   private lastInfectedSent = '';

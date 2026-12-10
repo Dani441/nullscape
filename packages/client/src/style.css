@@ -116,6 +116,9 @@ table.lb td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .hud .face .lamp i { width: 8px; height: 12px; background: #062; border-radius: 4px; display: block; }
 .hud .face.yellow .lamp { background: #ffd23d; box-shadow: 0 0 30px #ffd23d; }
 .hud .face.red .lamp { background: #ff3d3d; box-shadow: 0 0 40px #ff3d3d; }
+.hud .hunk { position: absolute; left: calc(18px + var(--safe-l)); top: 22%; min-width: 74px; padding: 8px 12px; border-radius: 10px; background: #1b1408; border: 2px solid #ffb347; font-family: var(--mono); font-size: 34px; color: #ffd9a0; text-align: center; text-shadow: 0 0 14px #ffb347; }
+.hud .hunk.rage { border-color: #ff3030; color: #ffb0b0; text-shadow: 0 0 16px #ff3030; animation: hunkpulse 0.5s infinite alternate; }
+@keyframes hunkpulse { from { transform: scale(1); } to { transform: scale(1.08); } }
 .hud .kolona { position: absolute; left: calc(18px + var(--safe-l)); top: 34%; width: 110px; height: 150px; border-radius: 55px 55px 12px 12px; background: linear-gradient(#3a0d0d, #140505); border: 2px solid #ff6a3d; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 54px; color: #ffd0b0; text-shadow: 0 0 20px #ff6a3d; }
 .vignette { position: absolute; inset: 0; pointer-events: none; transition: background 0.3s; }
 .toasts { position: absolute; top: calc(70px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }

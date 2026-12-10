@@ -19,7 +19,8 @@ export function intermissionsBefore(level: number, difficulty: Difficulty, opts:
   // Greater curses: level 15, then every 10 levels.
   const greater = level >= 15 && (level - 15) % 10 === 0;
   // Curses: even levels from 2, except where a greater curse replaces it.
-  if (level >= 2 && level % 2 === 0 && !greater) out.push('curse');
+  // Unstable rules (level 25+): curses are also offered on odd levels (frequency tuned; NamuWiki: Others).
+  if (level >= 2 && !greater && (level % 2 === 0 || level >= 25)) out.push('curse');
   // Upgrade shop: levels ending in 0, 3, 5 or 8.
   if (level >= 3 && [0, 3, 5, 8].includes(level % 10)) out.push('shop');
   if (greater) out.push('greater');

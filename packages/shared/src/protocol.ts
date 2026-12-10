@@ -4,7 +4,7 @@ import type { IntermissionKind } from './rules';
 import type { LevelParams } from './levelgen';
 import type { AltarId } from './content/altars';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export type Vec3 = [number, number, number];
 
@@ -61,7 +61,7 @@ export interface IntermissionInfo {
 }
 
 export interface PlayerSnap { id: string; p: Vec3; yaw: number; anim: Anim; alive: boolean; statue?: Vec3 | null; glider?: boolean; hook?: Vec3 | null }
-export interface EnemySnap { id: number; type: EnemyId | 'implosion'; p: Vec3; yaw: number; s: string; x?: number[]; target?: string }
+export interface EnemySnap { id: number; type: EnemyId | 'implosion' | 'seamine' | 'hunk'; p: Vec3; yaw: number; s: string; x?: number[]; target?: string }
 
 export type ClientMsg =
   /** token = persistent profile id (localStorage); tab = per-tab session id (sessionStorage), so two tabs are two players. */
@@ -100,7 +100,7 @@ export type ServerMsg =
   | { t: 'left' }
   | { t: 'run'; run: RunInfo }
   | { t: 'intermission'; info: IntermissionInfo | null }
-  | { t: 'level'; params: LevelParams; startAt: number; collected: number[]; goldTaken: number[]; collapse: { startAt: number; speed: number } | null; usedAltars: number[]; passage: { seed: number; at: number }[]; golden: number[] }
+  | { t: 'level'; params: LevelParams; startAt: number; collected: number[]; goldTaken: number[]; collapse: { startAt: number; speed: number } | null; usedAltars: number[]; passage: { seed: number; at: number }[]; golden: number[]; seaminesGone?: number[]; broken?: { tile: number; until: number }[] }
   | { t: 'snap'; at: number; players: PlayerSnap[]; enemies: EnemySnap[] }
   | { t: 'collected'; id: number; by: string; remaining: number }
   | { t: 'goldTaken'; id: number; by: string; value: number; gold: number }

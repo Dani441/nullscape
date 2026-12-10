@@ -277,18 +277,19 @@ export class UI {
     const counter = h.countdown > 0 ? `${Math.ceil(h.countdown)}` : h.collapse ? (h.beaconOpen ? 'ESCAPE' : 'COLLECT GOLD') : `${h.remaining}`;
     const stuck = this.game.stuckReason ? `Can't move: ${this.game.stuckReason}` : '';
     const status = h.dead ? `YOU DIED${h.spectating ? ` — spectating ${esc(h.spectating)} (${input.layout === 'touch' ? 'tap JUMP' : 'Q / Space'} to switch)` : ''}` : h.inBeacon ? `ESCAPED${h.spectating ? ` — spectating ${esc(h.spectating)}` : ''}` : '';
-    const key = JSON.stringify([stuck, counter, h.collapse, run?.level, run?.gold, upgrades.length, curses.length, enemies.length, team, bars, h.prompt, status, h.centerMsg, h.operator, h.kolona, h.fleshed, h.panic, h.shields, h.huskPresence, h.rain, this.tabListVisible]);
+    const key = JSON.stringify([stuck, counter, h.collapse, run?.level, run?.gold, upgrades.length, curses.length, enemies.length, team, bars, h.prompt, status, h.centerMsg, h.operator, h.kolona, h.hunk, h.heavyFlesh, h.fleshed, h.panic, h.shields, h.huskPresence, h.rain, this.tabListVisible]);
     if (key !== this.lastHudKey) {
       this.lastHudKey = key;
       this.hudEl.innerHTML = `
         <div class="tl"><div class="level">LEVEL ${run?.level ?? '-'}</div><div class="gold">◆ ${run?.gold ?? 0} <span class="dim">· yield ×${(run?.yield ?? 1).toFixed(2)}</span></div>
-          <div class="dim" style="font-size:12px">${CLASS_BY_ID[meCls].name}${h.shields ? ` · 🛡 ${h.shields}` : ''}${h.fleshed ? ' · <b style="color:#ff4f6d">FLESHED</b>' : ''}${h.panic ? ' · <b style="color:#ffcf4d">PANIC</b>' : ''}</div>${bars}
+          <div class="dim" style="font-size:12px">${CLASS_BY_ID[meCls].name}${h.shields ? ` · 🛡 ${h.shields}` : ''}${h.fleshed ? ` · <b style="color:#ff4f6d">${h.heavyFlesh ? 'HEAVY FLESH — NO ABILITIES' : 'FLESHED'}</b>` : ''}${h.panic ? ' · <b style="color:#ffcf4d">PANIC</b>' : ''}</div>${bars}
           <div class="team">${team}</div></div>
         <div class="tr"><div class="icons">${enemies}</div><div class="icons">${curses}</div><div class="icons">${upgrades}</div></div>
         <div class="bc">${stuck ? `<div class="prompt" style="border-color:#ff4f6d">${esc(stuck)}</div>` : ''}${h.prompt ? `<div class="prompt">${esc(h.prompt)}</div>` : ''}${status ? `<div class="prompt">${status}</div>` : ''}<div class="counter ${h.collapse ? 'collapse' : ''}">${counter}</div></div>
         ${h.centerMsg ? `<div class="center-msg">${esc(h.centerMsg)}</div>` : ''}
         ${h.operator ? `<div class="face ${h.operator.state}"><div class="lamp"><i></i><i></i></div><div class="mono" style="font-size:11px">${h.operator.state === 'green' ? 'STAND STILL' : 'STOP!'}${h.operator.left > 1 ? ` ×${h.operator.left}` : ''}</div></div>` : ''}
         ${h.kolona ? `<div class="kolona">${h.kolona.show || h.kolona.count}</div>` : ''}
+        ${h.hunk ? `<div class="hunk ${h.hunk.rage ? 'rage' : ''}">${h.hunk.rage ? 'RUN' : h.hunk.left}</div>` : ''}
         ${h.rain ? `<div class="center-msg" style="top:40%;color:#6fe3ff">${h.rain === 2 ? 'RAIN — STAY GROUNDED' : 'RAIN INCOMING'}</div>` : ''}
         ${input.layout === 'desktop' && !input.pointerLocked() ? '<div class="center-msg" style="top:auto;bottom:120px;font-size:13px;opacity:.6;font-weight:400">Click the game to control the camera · Esc to pause</div>' : ''}
         ${input.layout === 'desktop' ? '<div class="crosshair"></div>' : ''}`;

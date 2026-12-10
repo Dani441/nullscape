@@ -455,6 +455,54 @@ function implosion(g: THREE.Group): Animator {
   return (t) => { r.rotation.z = t * 2; };
 }
 
+/** Armed Seamine: generic studded sphere that flashes red then orange before detonating. */
+function seamine(g: THREE.Group): Animator {
+  const shell = std(0x23262e, { metalness: 0.75, roughness: 0.45, emissive: 0xff1a00, emissiveIntensity: 0 });
+  const body = mesh(new THREE.SphereGeometry(1, 28, 20), shell); body.name = 'scaleable'; g.add(body);
+  for (let i = 0; i < 14; i++) {
+    const v = new THREE.Vector3(Math.sin(i * 2.4) * Math.cos(i * 1.3), Math.cos(i * 2.4), Math.sin(i * 2.4) * Math.sin(i * 1.3)).normalize();
+    const h = mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.32, 8), std(0x6b6f78, { metalness: 0.9 }));
+    h.position.copy(v.clone().multiplyScalar(1.08)); h.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v); body.add(h);
+  }
+  const halo = glow(0xff3010, 4, 0.0); g.add(halo);
+  return (t, _dt, s) => {
+    const k = s === 'armed' ? (Math.sin(t * 28) > 0 ? 1 : 0.2) : 0;
+    shell.emissiveIntensity = 1.6 * k; halo.material.opacity = 0.7 * k;
+  };
+}
+
+/** Ouroboros' Hunk: our own design — a hunched brute of dark stone slabs with a glowing visor seam. */
+function hunk(g: THREE.Group): Animator {
+  const stone = std(0x2b2a30, { roughness: 0.9, emissive: 0x1a0606, emissiveIntensity: 0.4 });
+  const seam = glowMat(0xffb347);
+  const body = new THREE.Group(); body.name = 'body';
+  body.add(mesh(new THREE.BoxGeometry(1.5, 1.2, 1.0), stone, 0, 1.55, 0));
+  body.add(mesh(new THREE.BoxGeometry(1.1, 0.7, 0.8), stone, 0, 0.75, 0));
+  const head = new THREE.Group(); head.position.set(0, 2.35, 0.25);
+  head.add(mesh(new THREE.BoxGeometry(0.75, 0.55, 0.65), stone));
+  head.add(mesh(new THREE.BoxGeometry(0.62, 0.07, 0.04), seam, 0, 0.02, 0.33));
+  body.add(head);
+  const arms: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.set(0.95 * s, 2.0, 0);
+    arm.add(mesh(new THREE.BoxGeometry(0.42, 1.2, 0.42), stone, 0, -0.6, 0));
+    arm.add(mesh(new THREE.BoxGeometry(0.62, 0.6, 0.62), stone, 0, -1.45, 0.05));
+    arm.add(mesh(new THREE.BoxGeometry(0.05, 0.9, 0.05), seam, 0.22 * s, -0.6, 0.22));
+    arms.push(arm); body.add(arm);
+  }
+  for (const s of [-1, 1]) body.add(mesh(new THREE.BoxGeometry(0.4, 0.6, 0.45), stone, 0.3 * s, 0.3, 0));
+  body.add(mesh(new THREE.BoxGeometry(0.05, 1.0, 0.05), seam, 0, 1.55, 0.51));
+  g.add(body, at(glow(0xffb347, 2.2, 0.35), 0, 2.35, 0.6));
+  const zone = mesh(new THREE.SphereGeometry(1.9, 24, 16), additive(0xff3040, 0.12)); zone.name = 'ring'; zone.position.y = 1.1; g.add(zone);
+  return (t, _dt, s) => {
+    const rage = s === 'enraged';
+    seam.color.set(rage ? 0xff2020 : 0xffb347);
+    zone.visible = s === 'follow';
+    arms.forEach((a, i) => (a.rotation.x = Math.sin(t * (rage ? 12 : 4) + i * Math.PI) * (rage ? 0.7 : 0.25)));
+    body.position.y = Math.abs(Math.sin(t * (rage ? 12 : 4))) * 0.08;
+  };
+}
+
 /** Build an enemy model; returns the root group with an animator in `userData.animate`. */
 export function buildEnemy(type: string): THREE.Group {
   const g = new THREE.Group();
@@ -476,6 +524,8 @@ export function buildEnemy(type: string): THREE.Group {
     case 'sigil': anim = sigil(g); break;
     case 'scrapmaw': anim = scrapmaw(g); break;
     case 'implosion': anim = implosion(g); break;
+    case 'seamine': anim = seamine(g); break;
+    case 'hunk': anim = hunk(g); break;
     default: g.add(mesh(new THREE.SphereGeometry(0.6), std(0xffffff)));
   }
   g.traverse((o) => {

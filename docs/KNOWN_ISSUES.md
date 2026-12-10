@@ -14,6 +14,22 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Added 10 Dec 2026
+
+- **Seamines** (level 10, 15 on Casual): large floating mines you can stand on. Touching one arms it; after a
+  short fuse it explodes, killing players inside the blast and launching those just outside. Mines never
+  respawn. Curses **Minefield** (more mines, ×2), **Barotrauma** (+20% size, stronger knockback) and **Run**
+  (armed mine chases whoever set it off).
+- Greater curses **Hollow Tiles** (ICBM blasts break tiles for 5 s), **Ouroboros** (Hunk joins the back of your
+  Husk line with a 25 s timer — touch it or it enrages), **Mass Infection** (Patch 5.1: infected tiles become
+  Heavy Flesh, which blocks abilities), **Tantrum** (Baby enrages when far away or when the collapse starts)
+  and **Joined Symphony** (Cadence instruments chained to a Bell; ring that Bell to collect).
+- **Water Planet** low-gravity aura near Marts; **Unstable rules** (extra curse selection on odd levels from 25).
+- Protocol version 3 (enemy types `seamine`, `hunk`; level message carries armed mines and broken tiles).
+- Tested: unit tests for all of the above (generation, arming/blast/knockback, tile break + regeneration,
+  Tantrum rage, Hunk collect/enrage, chained instrument), CI smoke test, and a headless-browser session at
+  level 16 with all five new curses (mines render, arm on touch, flash and explode; no client errors).
+
 ## Fixed 3 Dec 2026
 
 - **"Can't move" on slower devices:** each frame's time step was capped at 50 ms, so below ~20 fps the
@@ -77,10 +93,11 @@ Updated with every change. "Tested" means covered by automated tests or verified
 ## Known gaps vs. the original
 
 - **Delusions** (Patch 5.1) and the Altars of Duality and Perfection — not implemented.
-- **Sea Mines** and their curses (Minefield, Barotrauma) — not implemented.
 - Upgrades with undocumented effects: Adrenaline, Defuse Kit, Last Man Standing, Subspacial Barrier,
   Orb, Blossom, Helmet, Medal — listed in the codex as *planned*.
-- Greater curses Hollow Tiles, Ouroboros, Mass Infection, Tantrum, Joined Symphony — planned.
+- Joined Symphony: collecting a chained instrument doesn't spawn an extra Bell. Tantrum: no feint dashes.
+- Ouroboros requires 1 Husk here (the original needs 2 permanent Husks).
+- Seamine count/size/fuse/radii, Hunk timing, Hollow Tiles damage model and Heavy Flesh duration are tuned.
 - Cadence's collapse-phase instruments that gate the beacon — not implemented.
 - Chaos Mode, Party/Party+ and Duo modes, cosmetics/auras/emotes, badges — not implemented.
 - Casual uses Standard upgrade prices (only some Casual prices are documented).

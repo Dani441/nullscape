@@ -55,6 +55,15 @@ export class Physics {
 
   hasBox(id: number) { return this.boxes.has(id); }
 
+  private balls = new Map<number, RAPIER.Collider>();
+  /** Seamines are solid spheres the player can stand on. */
+  setBalls(list: { id: number; x: number; y: number; z: number; r: number }[]) {
+    for (const c of this.balls.values()) this.world.removeCollider(c, false);
+    this.balls.clear();
+    for (const b of list) this.balls.set(b.id, this.world.createCollider(RAPIER.ColliderDesc.ball(b.r).setTranslation(b.x, b.y, b.z)));
+  }
+  removeBall(id: number) { const c = this.balls.get(id); if (c) { this.world.removeCollider(c, false); this.balls.delete(id); } }
+
   teleport(feet: THREE.Vector3) {
     this.body.setTranslation({ x: feet.x, y: feet.y + CENTER_OFFSET, z: feet.z }, true);
     this.body.setNextKinematicTranslation({ x: feet.x, y: feet.y + CENTER_OFFSET, z: feet.z });

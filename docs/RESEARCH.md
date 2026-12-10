@@ -86,6 +86,8 @@ All rows implemented. Casual's per-item cheaper prices are only partly documente
 - **Tile types** — normal, ice (slippery; Ice Skates reduce, Matrix Tetrahedron removes), highrise towers
   (from level 18: extra jump and lower gravity while climbing), passage tiles (Altar of Passage: pink,
   carry Golden Gifts, collapse after 30 s), golden tiles (Fanny Pack).
+- **Seamines** — from level 10 (15 Casual): stationary floating mines, solid to stand on; touch arms them, a short
+  fuse later they explode (kill radius + knockback ring) and never respawn. Minefield/Barotrauma/Run modify them.
 - **Hazards** — Tripmines (instant death, Charger's charge destroys them at a cooldown cost), jump pads
   (blue), Grapple Points (red, upgrade), Tria Orbs (upgrade), grind rails (from level 10).
 - **Themes** — the original recolours gifts/tiles per level; we cycle 8 original palettes.
@@ -135,7 +137,6 @@ the server per target (so spectators see the same thing) and are only drawn for 
 - Exact Altar of Chance outcome table (reconstructed from documented examples).
 - Effects of Adrenaline, Defuse Kit, Last Man Standing, Subspacial Barrier, Orb, Blossom, Helmet (planned).
 - Delusions (Patch 5.1 mechanic: positive effects with downsides) and the Duality/Perfection altars — planned.
-- Sea Mines, Minefield, Barotrauma — planned.
 - Chaos Mode, Party/Party+ modes, Duo mode, cosmetics, badges — not yet.
 
 ## 11. Sources

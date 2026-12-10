@@ -13,7 +13,7 @@
  * verified by `analyzeReachability` (also used by the test-suite).
  */
 import { Rng, deriveSeed } from './rng';
-import { MAX_JUMP_HEIGHT, MOVE, maxJumpReach } from './constants';
+import { MAX_JUMP_HEIGHT, MOVE, SEAMINE, maxJumpReach } from './constants';
 import type { AltarId } from './content/altars';
 import type { Difficulty } from './content/types';
 import { eventActive } from './content/progression';
@@ -49,6 +49,8 @@ export interface Point { id: number; x: number; y: number; z: number; tile: numb
 export interface JumpPad extends Point { kind: 'pad' | 'grapple'; power: number }
 export interface AltarSpawn extends Point { altar: AltarId }
 export interface Rail { id: number; points: [number, number, number][] }
+/** Floating Seamine; `r` is its radius (Barotrauma included). */
+export interface Seamine { id: number; x: number; y: number; z: number; r: number }
 
 export interface LevelParams {
   seed: number;
@@ -76,6 +78,7 @@ export interface LevelLayout {
   /** Second (fake) beacon for Beacon Mirage. */
   mirage: { x: number; y: number; z: number } | null;
   tripmineScale: number;
+  seamines: Seamine[];
 }
 
 interface Template {
@@ -432,6 +435,32 @@ export function generateLevel(params: LevelParams): LevelLayout {
     }
   }
 
+  // --- Seamines (progression event). Own RNG stream so other placements don't shift. ---
+  const seamines: Seamine[] = [];
+  if (eventActive('seamines', level, difficulty) && nonSpawn.length > 2) {
+    const sr = new Rng(deriveSeed(params.seed, 'seamines'));
+    const radius = SEAMINE.radius * (has('barotrauma') ? 1.2 : 1);
+    const stacks = params.curses.filter((c) => c === 'minefield').length;
+    const want = Math.round((3 + Math.min(9, Math.floor((level - 10) / 4)) + nonSpawn.length / 12) * (1 + 0.5 * stacks));
+    const clear = (x: number, y: number, z: number) =>
+      !boxes.some((bx) => Math.abs(bx.x - x) < bx.hx + radius + 0.6 && Math.abs(bx.z - z) < bx.hz + radius + 0.6 && Math.abs(bx.y - y) < bx.hy + radius + 0.8)
+      && !seamines.some((m) => Math.hypot(m.x - x, m.y - y, m.z - z) < radius * 2 + 2.5)
+      && !pads.some((p) => Math.hypot(p.x - x, p.z - z) < radius + 1.5)
+      && Math.hypot(x, z) > 9;
+    for (let tries = 0; tries < want * 12 && seamines.length < want; tries++) {
+      const t = sr.pick(nonSpawn);
+      // Float beside the path: between a tile and its parent, or off to the side of a tile.
+      const p = t.parent >= 0 ? tiles[t.parent]! : t;
+      const k = sr.range(0.2, 0.8);
+      const side = sr.range(-1, 1) * 6;
+      const dx = t.cx - p.cx, dz = t.cz - p.cz; const dl = Math.hypot(dx, dz) || 1;
+      const x = p.cx + dx * k + (-dz / dl) * side;
+      const z = p.cz + dz * k + (dx / dl) * side;
+      const y = Math.max(t.top, p.top) + sr.range(0.6, 3.2) + radius;
+      if (clear(x, y, z)) seamines.push({ id: seamines.length, x, y, z, r: radius });
+    }
+  }
+
   const spawnTop = boxes[0]!.y + boxes[0]!.hy;
   let mirage: LevelLayout['mirage'] = null;
   if (has('beacon_mirage')) {
@@ -447,6 +476,7 @@ export function generateLevel(params: LevelParams): LevelLayout {
     beacon: { x: 0, y: spawnTop, z: -2 },
     mirage,
     tripmineScale: 1 + 0.3 * params.curses.filter((c) => c === 'bigger_tripmines').length,
+    seamines,
   };
 }
 

@@ -54,24 +54,32 @@ export class EnemyView {
     return out;
   }
 
-  cadence(): { meter: number; instruments: { id: number; p: [number, number, number] }[] } | null {
+  cadence(): { meter: number; instruments: { id: number; p: [number, number, number]; bell: number }[] } | null {
     for (const v of this.views.values()) if (v.b.type === 'cadence') {
-      const x = v.b.x ?? []; const inst: { id: number; p: [number, number, number] }[] = [];
-      for (let i = 1; i + 3 < x.length + 1; i += 4) inst.push({ id: x[i]!, p: [x[i + 1]!, x[i + 2]!, x[i + 3]!] });
+      const x = v.b.x ?? []; const inst: { id: number; p: [number, number, number]; bell: number }[] = [];
+      for (let i = 1; i + 4 < x.length + 1; i += 5) inst.push({ id: x[i]!, p: [x[i + 1]!, x[i + 2]!, x[i + 3]!], bell: x[i + 4]! });
       return { meter: x[0] ?? 20, instruments: inst };
     }
     return null;
   }
 
+  /** Water Planet: true when `p` is within 2.5× the radius of any Mart. */
+  nearWaterPlanet(p: THREE.Vector3, active: boolean): boolean {
+    if (!active) return false;
+    for (const v of this.views.values()) if (v.b.type === 'mart') { const r = (v.b.x ?? [])[0] ?? 0.55; if (v.g.position.distanceTo(p) < r * 2.5 + 1) return true; }
+    return false;
+  }
+
   /** Per-player HUD enemies targeting the viewed player. */
-  hudFor(id: string): { operator: EnemySnap | null; kolona: EnemySnap | null } {
-    let operator: EnemySnap | null = null, kolona: EnemySnap | null = null;
+  hudFor(id: string): { operator: EnemySnap | null; kolona: EnemySnap | null; hunk: EnemySnap | null } {
+    let operator: EnemySnap | null = null, kolona: EnemySnap | null = null, hunk: EnemySnap | null = null;
     for (const v of this.views.values()) {
       if (v.b.target !== id) continue;
       if (v.b.type === 'operator') operator = v.b;
       if (v.b.type === 'kolona') kolona = v.b;
+      if (v.b.type === 'hunk') hunk = v.b;
     }
-    return { operator, kolona };
+    return { operator, kolona, hunk };
   }
 
   update(renderT: number, dt: number, radar: boolean) {
@@ -82,13 +90,16 @@ export class EnemyView {
       v.g.position.set(a.p[0] + (b.p[0] - a.p[0]) * k, a.p[1] + (b.p[1] - a.p[1]) * k, a.p[2] + (b.p[2] - a.p[2]) * k);
       v.g.rotation.y = b.yaw;
       (v.g.userData.animate as ((t: number, dt: number, s: string) => void) | undefined)?.(renderT + id * 0.37, dt, b.s);
-      const perPlayer = b.type === 'husk' || b.type === 'scrapmaw';
+      const perPlayer = b.type === 'husk' || b.type === 'scrapmaw' || b.type === 'hunk';
       const hidden = b.type === 'operator' || b.type === 'kolona' || (perPlayer && b.target !== this.viewTarget) || b.p[1] < -400 || b.s === 'wait';
       v.g.visible = !hidden;
       const x = b.x ?? [];
       const scal = v.g.getObjectByName('scaleable');
       if (scal && (b.type === 'mart' || b.type === 'flesh' || b.type === 'baby' || b.type === 'voidbound_baby')) scal.scale.setScalar(x[x.length - 1] ?? 0.6);
-      if (b.type === 'bell') { scal?.scale.setScalar(x.length === 1 ? x[0]! : 1); const portal = v.g.getObjectByName('portal')!; portal.visible = b.s === 'portal'; if (b.s === 'portal') { portal.position.set(x[0]! - v.g.position.x, x[1]! - v.g.position.y, x[2]! - v.g.position.z); portal.rotation.y += dt * 4; } v.g.rotation.z = Math.sin(renderT * 3) * 0.1; }
+      if (b.type === 'seamine') scal?.scale.setScalar(x[0] ?? 1.35);
+      if (b.type === 'baby' || b.type === 'voidbound_baby') this.tint(v, x.length === 2 || x.length === 5 ? x[x.length - 2] === 1 : false);
+      if (b.type === 'bell') this.chain(v, x.length === 4 ? new THREE.Vector3(x[1], x[2], x[3]) : null);
+      if (b.type === 'bell') { scal?.scale.setScalar(x.length === 1 || x.length === 4 ? x[0]! : 1); const portal = v.g.getObjectByName('portal')!; portal.visible = b.s === 'portal'; if (b.s === 'portal') { portal.position.set(x[0]! - v.g.position.x, x[1]! - v.g.position.y, x[2]! - v.g.position.z); portal.rotation.y += dt * 4; } v.g.rotation.z = Math.sin(renderT * 3) * 0.1; }
       if (b.type === 'baby' || b.type === 'voidbound_baby') {
         const aim = v.g.getObjectByName('aim') as THREE.Mesh;
         aim.visible = b.s === 'aim';
@@ -129,6 +140,28 @@ export class EnemyView {
       if (radar && !hidden) v.g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && 'depthTest' in m) m.depthTest = false; });
     }
     this.bullets.count = nb; this.bullets.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Tantrum: enraged Babies glow red. */
+  private tint(v: View, rage: boolean) {
+    if (v.g.userData.rage === rage) return;
+    v.g.userData.rage = rage;
+    v.g.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!m || !('emissive' in m) || !m.emissive) return;
+      if (m.userData.baseEmissive === undefined) { m.userData.baseEmissive = m.emissive.getHex(); m.userData.baseEI = m.emissiveIntensity; }
+      m.emissive.setHex(rage ? 0xff1010 : m.userData.baseEmissive); m.emissiveIntensity = rage ? 1.2 : m.userData.baseEI;
+    });
+  }
+
+  /** Joined Symphony: a glowing chain from the Bell to its instrument. */
+  private chain(v: View, to: THREE.Vector3 | null) {
+    let c = v.extras[0] as THREE.Mesh | undefined;
+    if (!to) { if (c) c.visible = false; return; }
+    if (!c) { c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 6, 1, true), basic(0xffd36a, 0.8)); this.scene.add(c); v.extras.push(c); }
+    const a = v.g.position;
+    c.visible = true; c.position.copy(a).add(to).multiplyScalar(0.5); c.scale.set(1, a.distanceTo(to), 1);
+    c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(a).normalize());
   }
 
   private circle(id: number, c: [number, number, number, number] | null, color: number) {

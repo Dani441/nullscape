@@ -9,6 +9,7 @@
 import type { EnemyId } from '@shared/content/types';
 import type { EnemySnap, Vec3 } from '@shared/protocol';
 import { groundBelow } from '@shared/world';
+import { SEAMINE } from '@shared/constants';
 import type { SimCtx, SimPlayer } from './types';
 
 let NEXT_ID = 1;
@@ -112,11 +113,22 @@ export function mergeMarts(list: Enemy[], ctx: SimCtx) {
 // ---------------------------------------------------------------- Baby
 export class Baby extends Enemy {
   dashesLeft = 0; dir: Vec3 = [0, 0, 1]; travelled = 0; dashLen = 0;
+  /** Tantrum greater curse: 0 = calm, 1 = enraged by distance, 2 = enraged by the collapse (until level end). */
+  rage = 0; farFor = 0; rageDashes = 0;
   constructor(public voidbound = false) { super(voidbound ? 'voidbound_baby' : 'baby'); this.enter('cool', 3); }
+  private tantrum(dt: number, ctx: SimCtx) {
+    if (this.voidbound || !ctx.hasCurse('tantrum')) { this.rage = 0; return; }
+    if (ctx.collapsing && this.rage !== 2) { this.rage = 2; ctx.fx('babyRage', { id: this.id, p: this.pos }); return; }
+    if (this.rage) return;
+    const t = nearest(ctx, this.pos);
+    this.farFor = t && dist(t.pos, this.pos) > 30 ? this.farFor + dt : 0;
+    if (this.farFor > 3) { this.rage = 1; this.rageDashes = 0; this.farFor = 0; ctx.fx('babyRage', { id: this.id, p: this.pos }); }
+  }
   update(dt: number, ctx: SimCtx) {
+    this.tantrum(dt, ctx);
     const big = ctx.hasCurse('big_baby') ? 1.6 : 1;
     const r = (this.voidbound ? 0.9 : 0.75) * big;
-    const speed = this.voidbound ? 38 : 27;
+    const speed = this.rage ? 46 : this.voidbound ? 38 : 27;
     this.timer -= dt;
     if (this.state === 'cool') {
       const t = nearest(ctx, this.pos);
@@ -133,19 +145,22 @@ export class Baby extends Enemy {
       if (this.travelled >= this.dashLen || this.timer <= 0) {
         this.dashesLeft--;
         const t = nearest(ctx, this.pos);
+        // A distance tantrum calms down after 5 dashes with a player in range.
+        if (this.rage === 1 && t && dist(t.pos, this.pos) < 25 && ++this.rageDashes >= 5) { this.rage = 0; ctx.fx('babyCalm', { id: this.id }); }
         if (this.dashesLeft > 0 && t) this.aim(t, ctx);
-        else this.enter('cool', ctx.rng.range(3.5, 6) * (this.voidbound ? 0.8 : 1));
+        else this.enter('cool', this.rage ? ctx.rng.range(0.9, 1.6) : ctx.rng.range(3.5, 6) * (this.voidbound ? 0.8 : 1));
       }
     }
-    this.extra = this.state === 'aim' ? [this.pos[0] + this.dir[0] * this.dashLen, this.pos[1] + this.dir[1] * this.dashLen, this.pos[2] + this.dir[2] * this.dashLen, r] : [r];
+    const rage = this.rage ? 1 : 0;
+    this.extra = this.state === 'aim' ? [this.pos[0] + this.dir[0] * this.dashLen, this.pos[1] + this.dir[1] * this.dashLen, this.pos[2] + this.dir[2] * this.dashLen, rage, r] : [rage, r];
     for (const p of targets(ctx)) if (dist(body(p), this.pos) < r + 0.45) ctx.kill(p, this.type);
   }
   private aim(t: SimPlayer, ctx: SimCtx) {
     const to = sub(body(t), this.pos);
     this.dir = norm(to);
-    this.dashLen = len(to) + (this.voidbound ? 14 : 9);
+    this.dashLen = len(to) + (this.rage ? 22 : this.voidbound ? 14 : 9);
     this.yaw = yawTo(this.pos, t.pos);
-    this.enter('aim', this.voidbound ? 0.85 : 1.15);
+    this.enter('aim', this.rage ? 0.6 : this.voidbound ? 0.85 : 1.15);
     ctx.fx('babyAim', { id: this.id });
   }
 }
@@ -153,11 +168,18 @@ export class Baby extends Enemy {
 // ---------------------------------------------------------------- Bell
 export class Bell extends Enemy {
   scale = 1;
+  /** Joined Symphony: position of the Cadence instrument chained to this Bell. */
+  chainedTo: Vec3 | null = null;
   constructor() { super('bell'); this.enter('idle', 4); }
   update(dt: number, ctx: SimCtx) {
     this.timer -= dt;
     const interval = ctx.hasCurse('more_ringing') ? 5 : 9;
-    if (this.state === 'idle' && this.timer <= 0) {
+    if (this.state === 'idle' && this.timer <= 0 && this.chainedTo) {
+      // A chained Bell only teleports near its instrument.
+      const c = this.chainedTo;
+      const dest: Vec3 = [c[0] + ctx.rng.range(-3.5, 3.5), c[1] + ctx.rng.range(0.8, 2), c[2] + ctx.rng.range(-3.5, 3.5)];
+      this.extra = [...dest]; this.enter('portal', 0.9); ctx.fx('bellPortal', { p: dest });
+    } else if (this.state === 'idle' && this.timer <= 0) {
       const ts = targets(ctx);
       if (ts.length) {
         const t = ctx.rng.pick(ts);
@@ -176,13 +198,26 @@ export class Bell extends Enemy {
       }
       this.enter('idle', interval);
     }
-    this.extra = this.state === 'portal' ? this.extra : [this.scale];
+    this.extra = this.state === 'portal' ? this.extra : this.chainedTo ? [this.scale, ...this.chainedTo] : [this.scale];
     this.scale = Math.max(1, this.scale - dt * 0.3);
-    for (const p of targets(ctx)) if (dist(body(p), this.pos) < 0.75 * this.scale + 0.45) ringPlayer(p, ctx, this.pos);
+    for (const p of targets(ctx)) if (dist(body(p), this.pos) < 0.75 * this.scale + 0.45) {
+      if (this.chainedTo) { if (bounceOnly(p, ctx, this.pos)) ctx.onBellRung(this.id, p); }
+      else ringPlayer(p, ctx, this.pos);
+    }
   }
 }
 
 const ringState = new Map<string, { streak: number; last: number; cd: number }>();
+/** Ringing a chained Bell (Joined Symphony): bounce and cleanse, but no streak, Concussion or kill. */
+function bounceOnly(p: SimPlayer, ctx: SimCtx, from: Vec3): boolean {
+  const s = ringState.get(p.id) ?? { streak: 0, last: -99, cd: -99 };
+  if (ctx.now - s.cd < 0.7) return false;
+  s.cd = ctx.now; ringState.set(p.id, s);
+  ctx.cleanseNear(from[0], from[2], 6);
+  const away = norm([p.pos[0] - from[0], 0, p.pos[2] - from[2]]);
+  ctx.fx('ring', { id: p.id, v: [away[0] * 4, 17, away[2] * 4], streak: 0, concussion: 0, p: from, chained: true });
+  return true;
+}
 export function resetRingState() { ringState.clear(); }
 export function ringPlayer(p: SimPlayer, ctx: SimCtx, from: Vec3) {
   const s = ringState.get(p.id) ?? { streak: 0, last: -99, cd: -99 };
@@ -259,7 +294,7 @@ export class Husk extends Enemy {
     this.pos = sample;
     this.state = 'follow';
     const tall = ctx.hasCurse('taller_husk') ? 1.5 : 1;
-    if (Math.hypot(p.pos[0] - this.pos[0], p.pos[2] - this.pos[2]) < 0.6 && p.pos[1] - this.pos[1] < 1.6 * tall && this.pos[1] - p.pos[1] < 1.5) ctx.kill(p, 'husk');
+    if (p.huskSafeUntil < ctx.now && Math.hypot(p.pos[0] - this.pos[0], p.pos[2] - this.pos[2]) < 0.6 && p.pos[1] - this.pos[1] < 1.6 * tall && this.pos[1] - p.pos[1] < 1.5) ctx.kill(p, 'husk');
     // Destroyer greater curse: aim every 8 s, then fire a hitscan laser at the locked spot.
     if (ctx.hasCurse('destroyer') && this.index < 20) {
       this.timer -= dt;
@@ -303,7 +338,9 @@ export class ICBM extends Enemy {
       if (this.timer <= 0) {
         ctx.fx('explosion', { p: this.mark, r: this.blast });
         for (const p of alive) if (dist(body(p), this.mark) < this.blast) ctx.kill(p, 'icbm');
-        this.enter('cool', alive.length <= 1 ? 20 : 5);
+        const hollow = ctx.hasCurse('hollow_tiles');
+        if (hollow) ctx.damageTiles(this.mark[0], this.mark[2], this.blast);
+        this.enter('cool', (alive.length <= 1 ? 20 : 5) * (hollow ? 1.5 : 1));
         this.target = undefined;
       }
     }
@@ -537,7 +574,8 @@ export class Voidbreaker extends Enemy {
 
 // ---------------------------------------------------------------- Cadence
 export class Cadence extends Enemy {
-  instruments: { id: number; p: Vec3 }[] = [];
+  /** `bell` = id of the Bell this instrument is chained to (Joined Symphony), 0 = free. */
+  instruments: { id: number; p: Vec3; bell: number }[] = [];
   meter = 20; spawnCd = 6; nextInst = 1; enraged = false;
   constructor() { super('cadence'); }
   update(dt: number, ctx: SimCtx) {
@@ -548,7 +586,17 @@ export class Cadence extends Enemy {
       if (this.spawnCd <= 0 && alive.length) {
         const p = ctx.rng.pick(alive);
         const spot = groundBelow(ctx.solid(), p.pos[0] + ctx.rng.range(-6, 6), p.pos[2] + ctx.rng.range(-6, 6), p.pos[1] + 3);
-        if (spot && spot.tile > 0) this.instruments.push({ id: this.nextInst++, p: [spot.x + ctx.rng.range(-0.5, 0.5) * spot.hx, spot.y + spot.hy + 0.6, spot.z + ctx.rng.range(-0.5, 0.5) * spot.hz] });
+        if (spot && spot.tile > 0) {
+          const ip: Vec3 = [spot.x + ctx.rng.range(-0.5, 0.5) * spot.hx, spot.y + spot.hy + 0.6, spot.z + ctx.rng.range(-0.5, 0.5) * spot.hz];
+          // Joined Symphony: chain to a random free Bell (instruments work normally if there is none).
+          let bell = 0;
+          if (ctx.hasCurse('joined_symphony')) {
+            const taken = new Set(this.instruments.map((i) => i.bell));
+            const free = ctx.bells().filter((b) => !taken.has(b.id));
+            if (free.length) bell = ctx.rng.pick(free).id;
+          }
+          this.instruments.push({ id: this.nextInst++, p: ip, bell });
+        }
         this.spawnCd = 7 / Math.max(1, Math.sqrt(alive.length));
       }
       this.meter += (this.instruments.length >= threshold ? -1 : 0.6) * dt;
@@ -562,10 +610,21 @@ export class Cadence extends Enemy {
       for (const p of alive) if (dist(body(p), this.pos) < 1.1) ctx.kill(p, 'cadence');
       if (this.instruments.length < threshold) { this.meter += dt * 2; if (this.meter >= 6) { this.enraged = false; ctx.fx('cadenceCalm', {}); } }
     }
-    this.extra = [this.meter, ...this.instruments.flatMap((i) => [i.id, ...i.p])];
+    // Drop chains to Bells that no longer exist.
+    if (this.instruments.some((i) => i.bell)) { const live = new Set(ctx.bells().map((b) => b.id)); for (const i of this.instruments) if (i.bell && !live.has(i.bell)) i.bell = 0; }
+    this.extra = [this.meter, ...this.instruments.flatMap((i) => [i.id, ...i.p, i.bell])];
+  }
+  /** Instrument chained to this Bell, if any. */
+  chainedFor(bellId: number): Vec3 | null { return this.instruments.find((i) => i.bell === bellId)?.p ?? null; }
+  collectChained(bellId: number): number | null {
+    const i = this.instruments.findIndex((x) => x.bell === bellId);
+    if (i < 0) return null;
+    const id = this.instruments[i]!.id;
+    this.instruments.splice(i, 1); this.meter = Math.min(20, this.meter + 3);
+    return id;
   }
   collect(id: number, p: SimPlayer): boolean {
-    const i = this.instruments.findIndex((x) => x.id === id && dist(x.p, p.pos) < 2.6);
+    const i = this.instruments.findIndex((x) => x.id === id && !x.bell && dist(x.p, p.pos) < 2.6);
     if (i < 0) return false;
     this.instruments.splice(i, 1); this.meter = Math.min(20, this.meter + 3);
     return true;
@@ -688,6 +747,77 @@ export class Implosion extends Enemy {
       for (const p of targets(ctx)) if (dist(body(p), this.pos) < this.r) ctx.kill(p, 'void_implosion');
       this.dead = true;
     }
+  }
+}
+
+// ---------------------------------------------------------------- Seamine (armed)
+/** A Seamine after someone touched it: flashes, (with Run) chases its activator, then detonates. */
+export class ArmedSeamine extends Enemy {
+  constructor(public mineId: number, p: Vec3, public r: number, public by: string) { super('random'); this.pos = [...p]; this.target = by; this.enter('armed', SEAMINE.fuse); }
+  override snap(): EnemySnap { return { ...super.snap(), type: 'seamine', x: [this.r, Math.max(0, this.timer), this.mineId] }; }
+  update(dt: number, ctx: SimCtx) {
+    this.timer -= dt;
+    if (ctx.hasCurse('run')) {
+      const p = ctx.players.find((x) => x.id === this.by && x.alive && !x.inBeacon);
+      if (p) { const d = sub(body(p), this.pos); const l = len(d); if (l > 0.2) { const k = Math.min(l, SEAMINE.chaseSpeed * dt) / l; this.pos = [this.pos[0] + d[0] * k, this.pos[1] + d[1] * k, this.pos[2] + d[2] * k]; } }
+    }
+    if (this.timer > 0) return;
+    const scale = this.r / SEAMINE.radius;
+    const killR = SEAMINE.killRadius * scale, knockR = SEAMINE.knockRadius * scale;
+    const knock = SEAMINE.knockSpeed * (ctx.hasCurse('barotrauma') ? 1.8 : 1);
+    ctx.fx('seamineBoom', { id: this.mineId, p: this.pos, r: killR });
+    for (const p of targets(ctx)) {
+      const d = dist(body(p), this.pos);
+      if (d < killR) ctx.kill(p, 'seamine');
+      else if (d < knockR) {
+        const away = norm(sub(body(p), this.pos)); const f = 1 - (d - killR) / (knockR - killR);
+        ctx.fx('launch', { id: p.id, v: [away[0] * knock * (0.5 + f * 0.5), 7 + 8 * f, away[2] * knock * (0.5 + f * 0.5)] });
+      }
+    }
+    this.dead = true;
+  }
+}
+
+// ---------------------------------------------------------------- Hunk (Ouroboros, per player)
+/**
+ * Ouroboros: a Hunk periodically joins the back of the target's Husk line with a 25 s timer.
+ * Touching it sends it away and briefly protects the player from Husks; if the timer runs out it
+ * enrages and hunts the player. Original procedural model (see enemyModels.ts).
+ */
+export class Hunk extends Enemy {
+  constructor(public targetId: string, public lineIndex: () => number) { super('random'); this.target = targetId; this.enter('away', 25); }
+  override snap(): EnemySnap { return { ...super.snap(), type: 'hunk', x: [Math.max(0, this.timer)] }; }
+  update(dt: number, ctx: SimCtx) {
+    const p = ctx.players.find((x) => x.id === this.targetId);
+    if (!p || !p.alive || p.inBeacon) { if (this.state !== 'away') this.enter('away', 20); this.pos = [0, -500, 0]; return; }
+    this.timer -= dt;
+    if (this.state === 'away') {
+      this.pos = [0, -500, 0];
+      if (this.timer <= 0 && p.history.length > 20 && ctx.levelTime > 6) { this.enter('follow', 25); ctx.fx('hunkAppear', {}, p.id); }
+      return;
+    }
+    if (this.state === 'follow') {
+      // Walk the player's path one slot behind the last Husk.
+      const delay = 1.2 + this.lineIndex() * 0.9 + 0.9;
+      const t = ctx.now - delay; const h = p.history;
+      let sample = h[0]?.p ?? p.pos;
+      for (let i = h.length - 1; i >= 0; i--) if (h[i]!.t <= t) { sample = h[i]!.p; break; }
+      this.yaw = yawTo(this.pos, sample) || this.yaw;
+      this.pos = [lerp(this.pos[0], sample[0], 0.5), lerp(this.pos[1], sample[1], 0.5), lerp(this.pos[2], sample[2], 0.5)];
+      if (this.pos[1] < -400) this.pos = [...sample];
+      if (dist(body(p), [this.pos[0], this.pos[1] + 1.1, this.pos[2]]) < 1.9) {
+        p.huskSafeUntil = ctx.now + 3;
+        ctx.fx('hunkCollected', { p: this.pos }, p.id);
+        this.enter('away', ctx.rng.range(35, 50));
+        return;
+      }
+      if (this.timer <= 0) { this.enter('enraged', 0); ctx.fx('hunkRage', {}, p.id); }
+      return;
+    }
+    // Enraged: chase and smash.
+    const d = sub(p.pos, this.pos); const l = len(d);
+    if (l > 0.05) { const k = Math.min(l, 7.5 * dt) / l; this.pos = [this.pos[0] + d[0] * k, this.pos[1] + d[1] * k, this.pos[2] + d[2] * k]; this.yaw = yawTo(this.pos, p.pos); }
+    if (l < 1.3) { ctx.kill(p, 'hunk'); this.enter('away', ctx.rng.range(35, 50)); }
   }
 }
 

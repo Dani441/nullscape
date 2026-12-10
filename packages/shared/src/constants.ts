@@ -48,6 +48,13 @@ export const GIFT = {
 
 export const TRIPMINE = { radius: 0.55 };
 
+/**
+ * Seamines (progression event, level 10 / 15 on Casual). Size, fuse and blast radii are not
+ * published; tuned so a mine reads as a large floating sphere you can stand on, with a kill
+ * radius a little bigger than the mine and a wider knockback ring (official wiki: Seamines).
+ */
+export const SEAMINE = { radius: 1.35, fuse: 1.1, killRadius: 3.6, knockRadius: 7.5, knockSpeed: 18, chaseSpeed: 6.5 };
+
 /** Maximum horizontal distance coverable by one plain jump from flat ground at walk speed. */
 export function maxJumpReach(heightDelta: number, speed = MOVE.walkSpeed): number {
   // Solve y(t) = v t - g t^2 / 2 = heightDelta for the descending root.

@@ -147,3 +147,100 @@ describe('Room', () => {
     room.dispose();
   });
 });
+
+const enter = (e: object, s: string, t: number) => (e as { enter(s: string, t: number): void }).enter(s, t);
+
+describe('Seamines, Hollow Tiles, Tantrum, Ouroboros, Joined Symphony', () => {
+  function playing(level: number, curses: string[] = []) {
+    const { room, players } = setup(2);
+    room.handle(players[0]!.p, { t: 'start' });
+    voteAll(room, players);
+    room.run!.level = level; room.run!.curses.push(...curses);
+    // Rebuild the level at the requested level with the curses applied.
+    (room as unknown as { startLevel(): void }).startLevel();
+    const L = room.lvl!;
+    L.startAt = 0; L.enemies = [];
+    for (const { p } of players) { p.alive = true; p.connected = true; p.history = []; p.pos = [0, 50, 0]; }
+    return { room, players, L };
+  }
+
+  it('touching a Seamine arms it; it explodes after the fuse, killing inside and launching outside', () => {
+    const { room, players, L } = playing(12);
+    const m = L.layout.seamines[0]!;
+    const [a, b] = [players[0]!, players[1]!];
+    a.p.pos = [m.x, m.y + m.r - 0.6, m.z]; // standing on top
+    b.p.pos = [m.x + 5.5, m.y - 0.9, m.z]; // in the knockback ring
+    room.tick(0.05);
+    expect(L.seaminesGone.has(m.id)).toBe(true);
+    expect(a.ws.sent.some((x) => x.t === 'fx' && x.kind === 'seamineArm')).toBe(true);
+    for (let i = 0; i < 30; i++) room.tick(0.05);
+    expect(a.p.alive).toBe(false);
+    expect(b.p.alive).toBe(true);
+    expect(b.ws.sent.some((x) => x.t === 'fx' && x.kind === 'launch' && (x.data as { id: string }).id === b.p.id)).toBe(true);
+    // Never re-arms.
+    a.p.alive = true; a.p.pos = [m.x, m.y, m.z]; room.tick(0.05);
+    expect(L.enemies.filter((e) => e.snap().type === 'seamine').length).toBe(0);
+    room.dispose();
+  });
+
+  it('Hollow Tiles: an ICBM blast breaks the tile under it, which regenerates', () => {
+    const { room, L } = playing(16, ['hollow_tiles']);
+    const tile = L.layout.tiles[3]!;
+    (room as unknown as { damageTiles(x: number, z: number, r: number): void }).damageTiles(tile.cx, tile.cz, 4.5);
+    expect(L.broken.has(tile.id)).toBe(true);
+    const solid = (room as unknown as { solidBoxes(): { tile: number }[] }).solidBoxes();
+    expect(solid.some((b) => b.tile === tile.id)).toBe(false);
+    expect(L.broken.has(0)).toBe(false); // spawn never breaks
+    L.broken.set(tile.id, 0); room.tick(0.05);
+    expect(L.broken.has(tile.id)).toBe(false);
+    room.dispose();
+  });
+
+  it('Tantrum enrages a far-away Baby, and the collapse enrages it permanently', async () => {
+    const { Baby } = await import('../src/sim/enemies');
+    const { room, players, L } = playing(16, ['tantrum']);
+    for (const { p } of players) p.pos = [0, 2, 0];
+    const baby = new Baby(false); baby.pos = [60, 2, 0]; L.enemies.push(baby);
+    for (let i = 0; i < 70; i++) room.tick(0.05);
+    expect(baby.rage).toBe(1);
+    (room as unknown as { startCollapse(): void }).startCollapse();
+    room.tick(0.05);
+    expect(baby.rage).toBe(2);
+    room.dispose();
+  });
+
+  it('Ouroboros: touching the Hunk protects you from Husks; ignoring it enrages it', async () => {
+    const { Hunk } = await import('../src/sim/enemies');
+    const { room, players, L } = playing(12, ['ouroboros']);
+    const p = players[0]!.p;
+    const h = new Hunk(p.id, () => 0); L.enemies.push(h);
+    for (let i = 0; i < 40; i++) p.history.push({ t: Date.now() / 1000 - 4 + i * 0.1, p: [i * 0.2, 2, 0] });
+    p.pos = [8, 2, 0];
+    enter(h, 'follow', 25); room.tick(0.05);
+    p.pos = [h.pos[0], h.pos[1], h.pos[2]]; room.tick(0.05);
+    expect(p.huskSafeUntil).toBeGreaterThan(Date.now() / 1000);
+    expect(h.state).toBe('away');
+    enter(h, 'follow', 0.01); p.pos = [30, 2, 0]; room.tick(0.05);
+    expect(h.state).toBe('enraged');
+    room.dispose();
+  });
+
+  it('Joined Symphony: a chained instrument is collected only by ringing its Bell', async () => {
+    const { Bell, Cadence } = await import('../src/sim/enemies');
+    const { room, players, L } = playing(21, ['joined_symphony']);
+    const p = players[0]!.p;
+    const bell = new Bell(); bell.pos = [5, 3, 5]; enter(bell, 'idle', 99);
+    const cad = new Cadence(); cad.pos = [0, -50, 0];
+    cad.instruments.push({ id: 1, p: [10, 2, 10], bell: bell.id });
+    L.enemies.push(bell, cad);
+    p.pos = [10, 1.5, 10];
+    room.handle(p, { t: 'instrument', id: 1 }); // touching it does nothing
+    expect(cad.instruments.length).toBe(1);
+    room.tick(0.05);
+    expect(bell.chainedTo).not.toBeNull();
+    p.pos = [5, 2.2, 5]; room.tick(0.05); // ring the chained Bell
+    expect(cad.instruments.length).toBe(0);
+    expect(p.alive).toBe(true);
+    room.dispose();
+  });
+});

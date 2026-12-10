@@ -87,6 +87,10 @@ export class LevelView {
   private padMeshes: THREE.Object3D[] = [];
   private orbMeshes: THREE.Mesh[] = [];
   private infectedOverlays = new Map<number, THREE.Object3D[]>();
+  private heavyTiles = new Set<number>();
+  /** Hollow Tiles: tiles broken until a server time. */
+  private broken = new Map<number, number>();
+  private seamineMeshes = new Map<number, THREE.Group>();
   private destroyedMines = new Set<number>();
   private dummy = new THREE.Object3D();
   private theme;
@@ -142,6 +146,32 @@ export class LevelView {
     });
     this.mines.count = layout.tripmines.length;
     this.root.add(this.mines);
+
+    // Seamines: a generic floating naval-mine sphere with contact studs (original model).
+    if (layout.seamines.length) {
+      const shell = new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.45, metalness: 0.75 });
+      const stud = new THREE.MeshStandardMaterial({ color: 0x6b6f78, roughness: 0.3, metalness: 0.9 });
+      const tipM = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a1a, emissiveIntensity: 0.6 });
+      const band = new THREE.MeshStandardMaterial({ color: 0xb8a24a, roughness: 0.5, metalness: 0.6 });
+      for (const m of layout.seamines) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(m.r, 28, 20), shell); body.castShadow = shadows; body.receiveShadow = shadows; g.add(body);
+        const belt = new THREE.Mesh(new THREE.TorusGeometry(m.r * 1.0, m.r * 0.06, 8, 40), band); belt.rotation.x = Math.PI / 2; g.add(belt);
+        const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7], [0.7, -0.7, 0], [-0.7, -0.7, 0], [0, -0.7, 0.7], [0, -0.7, -0.7]];
+        for (const d of dirs) {
+          const v = new THREE.Vector3(d[0], d[1], d[2]).normalize();
+          const horn = new THREE.Mesh(new THREE.CylinderGeometry(m.r * 0.08, m.r * 0.12, m.r * 0.32, 10), stud);
+          horn.position.copy(v.clone().multiplyScalar(m.r * 1.08)); horn.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v); g.add(horn);
+          const tip = new THREE.Mesh(new THREE.SphereGeometry(m.r * 0.07, 8, 6), tipM); tip.position.copy(v.clone().multiplyScalar(m.r * 1.25)); g.add(tip);
+        }
+        const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 6, 6), new THREE.MeshStandardMaterial({ color: 0x3a3d44, metalness: 0.8, roughness: 0.4 }));
+        chain.position.y = -m.r - 3; g.add(chain);
+        g.position.set(m.x, m.y, m.z);
+        g.userData.tip = tipM;
+        this.seamineMeshes.set(m.id, g);
+        this.root.add(g);
+      }
+    }
 
     // Jump pads / grapple points.
     for (const p of layout.pads) {
@@ -316,16 +346,39 @@ export class LevelView {
     this.mines.setMatrixAt(id, this.dummy.matrix); this.mines.instanceMatrix.needsUpdate = true;
   }
 
-  setInfected(tiles: number[]) {
+  /** Seamine armed or gone: the static model is removed (the armed mine is drawn as an enemy). */
+  hideSeamine(id: number) { const g = this.seamineMeshes.get(id); if (g) { this.root.remove(g); disposeObj(g); this.seamineMeshes.delete(id); } }
+
+  /** Hollow Tiles: hide a tile until `until` (server time). Returns its box ids. */
+  breakTile(tile: number, until: number): number[] {
+    const t = this.layout.tiles[tile]; if (!t) return [];
+    this.broken.set(tile, until);
+    const g = this.tileGroups[tile]; if (g) g.visible = false;
+    return t.boxes;
+  }
+  restoreTile(tile: number): number[] {
+    if (!this.broken.delete(tile)) return [];
+    if (this.fallen.has(tile)) return [];
+    const g = this.tileGroups[tile]; if (g) g.visible = true;
+    return this.layout.tiles[tile]?.boxes ?? [];
+  }
+  isBroken(tile: number) { return this.broken.has(tile); }
+
+  setInfected(tiles: number[], heavy: number[] = []) {
+    const hv = new Set(heavy);
+    // Re-create overlays whose heavy state changed.
+    for (const id of [...this.infectedOverlays.keys()]) if (hv.has(id) !== this.heavyTiles.has(id)) { this.infectedOverlays.get(id)!.forEach((o) => { o.parent?.remove(o); disposeObj(o); }); this.infectedOverlays.delete(id); }
+    this.heavyTiles = hv;
     const want = new Set(tiles);
-    for (const [id, objs] of this.infectedOverlays) if (!want.has(id)) { objs.forEach((o) => { this.root.remove(o); disposeObj(o); }); this.infectedOverlays.delete(id); }
+    for (const [id, objs] of this.infectedOverlays) if (!want.has(id)) { objs.forEach((o) => { o.parent?.remove(o); disposeObj(o); }); this.infectedOverlays.delete(id); }
     for (const id of want) {
       if (this.infectedOverlays.has(id)) continue;
       const tile = this.layout.tiles[id]; if (!tile) continue;
       const objs: THREE.Object3D[] = [];
       for (const bi of tile.boxes) {
         const b = this.layout.boxes[bi]!;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(b.hx * 2 + 0.04, 0.08, b.hz * 2 + 0.04), new THREE.MeshStandardMaterial({ color: 0x8a0f2a, emissive: 0x5a0010, emissiveIntensity: 0.6, roughness: 0.9 }));
+        const heavyT = hv.has(id);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(b.hx * 2 + 0.04, heavyT ? 0.22 : 0.08, b.hz * 2 + 0.04), new THREE.MeshStandardMaterial({ color: heavyT ? 0x4a0414 : 0x8a0f2a, emissive: heavyT ? 0x9a0020 : 0x5a0010, emissiveIntensity: heavyT ? 0.9 : 0.6, roughness: 0.9 }));
         m.position.set(b.x, b.y + b.hy + 0.02, b.z);
         this.tileGroups[id]!.add(m); objs.push(m);
       }
@@ -391,12 +444,14 @@ export class LevelView {
     this.giftBody.count = gifts.length; this.giftRibbon.count = gifts.length * 2;
     this.giftBody.instanceMatrix.needsUpdate = true; this.giftRibbon.instanceMatrix.needsUpdate = true;
     (this.mines.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.4 + 0.5 * (Math.sin(t * 6) > 0 ? 1 : 0);
+    for (const [id, g] of this.seamineMeshes) { g.position.y = this.layout.seamines[id]!.y + Math.sin(t * 0.9 + id) * 0.06; g.rotation.y += dt * 0.15; (g.userData.tip as THREE.MeshStandardMaterial).emissiveIntensity = 0.35 + 0.35 * Math.sin(t * 2); }
 
     // Collapse.
     if (collapse) {
       const el = t - collapse.startAt;
       for (const tile of this.layout.tiles) {
         if (tile.id === 0 || this.fallen.has(tile.id) && !this.tileGroups[tile.id]!.visible) continue;
+        if (this.broken.has(tile.id) && !this.fallen.has(tile.id) && el < tileFallDelay(this.layout, tile.id, collapse.speed)) continue;
         const d = tileFallDelay(this.layout, tile.id, collapse.speed);
         const g = this.tileGroups[tile.id]!;
         if (el >= d) {
@@ -442,7 +497,7 @@ export class LevelView {
     return fell;
   }
 
-  isFallen(tile: number) { return this.fallen.has(tile); }
+  isFallen(tile: number) { return this.fallen.has(tile) || this.broken.has(tile); }
   activePassageBoxes(t: number): Box[] {
     const out: Box[] = [];
     for (const p of this.passageGroups) if (t - p.at < 30) out.push(...p.boxes);

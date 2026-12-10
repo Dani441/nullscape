@@ -25,8 +25,8 @@ const a = client('A'), b = client('B');
 await Promise.all([a.open, b.open]);
 // Same saved profile token, different tabs (= two tabs of one browser): must be two separate players.
 const token = 'smoke-shared-token-0000';
-a.send({ t: 'hello', v: 2, name: 'SmokeA', token, tab: 'tabaaaaaa', cls: 'charger', device: 'desktop' });
-b.send({ t: 'hello', v: 2, name: 'SmokeB', token, tab: 'tabbbbbbb', cls: 'diver', device: 'touch' });
+a.send({ t: 'hello', v: 3, name: 'SmokeA', token, tab: 'tabaaaaaa', cls: 'charger', device: 'desktop' });
+b.send({ t: 'hello', v: 3, name: 'SmokeB', token, tab: 'tabbbbbbb', cls: 'diver', device: 'touch' });
 const wa = await a.wait((m) => m.t === 'welcome'); const wb = await b.wait((m) => m.t === 'welcome');
 if (wa.id === wb.id) fail('two tabs were merged into one player');
 await new Promise((r) => setTimeout(r, 300));

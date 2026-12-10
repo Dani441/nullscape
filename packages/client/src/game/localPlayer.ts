@@ -24,6 +24,8 @@ export interface PlayerEnv {
   fallen: (tile: number) => boolean;
   serverNow: number;
   camera: THREE.Camera;
+  /** Water Planet: near a Mart, gravity is lower. */
+  lowGravity?: boolean;
 }
 
 const tmp = new THREE.Vector3();
@@ -42,6 +44,8 @@ export class LocalPlayer {
   anim: Anim = 'idle';
   // status
   fleshedUntil = 0;
+  /** Mass Infection: Heavy Flesh blocks abilities until then. */
+  heavyUntil = 0;
   concussedUntil = 0;
   panicUntil = 0;
   stunUntil = 0;
@@ -130,6 +134,7 @@ export class LocalPlayer {
     const ground = this.groundBox(env);
     const onIce = this.grounded && ground?.kind === 'ice' && !has('matrix_tetrahedron');
     if (this.nearHighrise(env)) gravity *= 0.6;
+    if (env.lowGravity) gravity *= 0.45;
     const maxAir = cls === 'prisoner' ? 0 : (has('double_jump') ? (wanted ? 2 : 1) : 0) + (has('pocket_bell') ? (wanted ? 2 : 1) : 0);
     let jumpV = MOVE.jumpVelocity * (has('advanced_gravity_coil') ? 1.12 : 1) * (this.spirit ? 1.25 : 1);
 
@@ -140,9 +145,10 @@ export class LocalPlayer {
     const canJump = this.concussedUntil < t;
 
     // ---------- abilities
-    const abilityPressed = input.pressed('ability');
-    const altPressed = input.pressed('alt');
-    const abilityHeld = input.isHeld('ability');
+    const heavy = this.heavyUntil > t && this.panicUntil < t;
+    const abilityPressed = !heavy && input.pressed('ability');
+    const altPressed = !heavy && input.pressed('alt');
+    const abilityHeld = !heavy && input.isHeld('ability');
     const altHeld = input.isHeld('alt');
     const abilitiesOk = !fleshed && cls !== 'prisoner' && this.stunUntil < t;
     const hourglass = has('miniature_hourglass');
