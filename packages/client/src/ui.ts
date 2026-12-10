@@ -174,6 +174,7 @@ export class UI {
       <h3>Audio</h3>${slider('music', 'Music', 0, 1, 0.05)}${slider('sfx', 'Sound effects', 0, 1, 0.05)}${slider('ambient', 'Ambient', 0, 1, 0.05)}
       <h3>Graphics</h3><div class="row between"><span>Quality</span><select data-sel="quality">${['auto', 'low', 'medium', 'high'].map((o) => `<option ${o === q ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
       ${slider('fov', 'Field of view', 60, 100, 1)}
+      ${slider('camDist', 'Camera distance (mouse wheel)', 2.5, 14, 0.5)}
       <h3>Controls</h3>
       <div class="row between"><span>Input layout</span><select data-sel="layout">${['auto', 'desktop', 'touch'].map((o) => `<option ${o === settings.layout ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
       <div class="row between"><span>Auto-sprint</span><select data-sel="autosprint">${['device default', 'on', 'off'].map((o) => `<option ${(settings.autosprint === null ? 'device default' : settings.autosprint ? 'on' : 'off') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>

@@ -517,7 +517,7 @@ export function analyzeReachability(layout: LevelLayout): { forward: Set<number>
       const v = p.power, g = MOVE.gravity;
       const t = (v + Math.sqrt(Math.max(0, v * v - 2 * g * dh))) / g;
       const dx = Math.max(0, Math.abs(p.x - c.x) - c.hx), dz = Math.max(0, Math.abs(p.z - c.z) - c.hz);
-      if (Math.hypot(dx, dz) <= MOVE.walkSpeed * t * 0.85) adj[under.id]!.push(c.id);
+      if (Math.hypot(dx, dz) <= ((MOVE.walkSpeed + MOVE.sprintSpeed) / 2) * t * 0.85) adj[under.id]!.push(c.id);
     }
   }
   const bfs = (start: number, graph: number[][]) => {

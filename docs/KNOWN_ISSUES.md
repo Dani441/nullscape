@@ -14,6 +14,22 @@ Updated with every change. "Tested" means covered by automated tests or verified
   altar double-activation guard, Operator stand-still rule, anti-teleport.
 - CI smoke test: two WebSocket clients join, vote and receive the same seed and snapshots.
 
+## Changed 10 Dec 2026 (third pass)
+
+- **Movement feels like Roblox:** gravity 24 → 50 with a slightly higher jump (≈2.0 u, 0.57 s airtime
+  instead of a floaty 0.8 s), near-full air control, and holding jump re-jumps on landing. All launches
+  (jump pads, grapple points, Bell, Springer, Seamines, hooks, orbs) keep their old heights. Level gaps are
+  sized for sprinting; reachability tests still pass for every generated level.
+- **Camera:** FOV 70 (Roblox default; anyone on the old default 75 is moved to 70), closer default camera,
+  scroll-wheel zoom and a camera-distance slider.
+- **Diver rework:** dives are ~1.85× sprint speed and hold that speed through the flight (was barely faster
+  than sprinting and halved on landing); one dive per airtime, restored on landing/pads/grapple points; jump
+  out mid-air for extra height and speed; landing bounce; bonk only on a real wall ahead (false bonks on ledges
+  and landings caused most "useless dive" moments), and a bonk lasts until you land, as in the original.
+  Measured: a jump + dive covers ~56% more ground than sprinting over the same time.
+- **Economy (owner's choice, documented as a deviation):** Golden Gifts worth 3 each; upgrade prices ×0.6.
+- **Purple gifts** with light purple ribbons (gold during the collapse).
+
 ## Changed 10 Dec 2026 (second pass)
 
 - **Platforms restyled to match the original's look:** black-and-white checkerboard floors on every tile

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ServerMsg } from '@shared/protocol';
 import { Player, Room } from '../src/room';
+import { GIFT } from '@shared/constants';
 
 class FakeWs {
   readyState = 1;
@@ -65,11 +66,11 @@ describe('Room', () => {
     p.pos = [g0.x, g0.y - 0.5, g0.z];
     room.handle(p, { t: 'gold', id: g0.id });
     room.handle(p, { t: 'gold', id: g0.id });
-    expect(room.run!.gold).toBe(1);
+    expect(room.run!.gold).toBe(GIFT.goldValue); // one Golden Gift, counted once
     // Too far away is rejected.
     p.pos = [999, 0, 999];
     room.handle(p, { t: 'gold', id: L.layout.gifts[1]!.id });
-    expect(room.run!.gold).toBe(1);
+    expect(room.run!.gold).toBe(GIFT.goldValue);
     // Enter the beacon.
     const b = L.layout.beacon; p.pos = [b.x, b.y + 0.5, b.z];
     room.handle(p, { t: 'beacon' });
@@ -186,7 +187,8 @@ describe('Seamines, Hollow Tiles, Tantrum, Ouroboros, Joined Symphony', () => {
   it('Hollow Tiles: an ICBM blast breaks the tile under it, which regenerates', () => {
     const { room, L } = playing(16, ['hollow_tiles']);
     const tile = L.layout.tiles[3]!;
-    (room as unknown as { damageTiles(x: number, z: number, r: number): void }).damageTiles(tile.cx, tile.cz, 4.5);
+    const box = L.layout.boxes[tile.boxes[0]!]!; // blast centred on one of the tile's boxes
+    (room as unknown as { damageTiles(x: number, z: number, r: number): void }).damageTiles(box.x, box.z, 4.5);
     expect(L.broken.has(tile.id)).toBe(true);
     const solid = (room as unknown as { solidBoxes(): { tile: number }[] }).solidBoxes();
     expect(solid.some((b) => b.tile === tile.id)).toBe(false);

@@ -30,6 +30,8 @@ export interface Settings {
   sfx: number;
   ambient: number;
   fov: number;
+  /** Third-person camera distance (scroll wheel / slider). */
+  camDist: number;
   showFps: boolean;
 }
 
@@ -37,13 +39,15 @@ const KEY = 'nullscape.settings.v1';
 const TOKEN = 'nullscape.token.v1';
 
 function defaults(): Settings {
-  return { name: '', cls: 'charger', keys: { ...DEFAULT_KEYS }, sensitivity: 1, invertY: false, autosprint: null, quality: null, layout: 'auto', music: 0.5, sfx: 0.8, ambient: 0.6, fov: 75, showFps: false };
+  return { name: '', cls: 'charger', keys: { ...DEFAULT_KEYS }, sensitivity: 1, invertY: false, autosprint: null, quality: null, layout: 'auto', music: 0.5, sfx: 0.8, ambient: 0.6, fov: 70, camDist: 6, showFps: false };
 }
 
 export const settings: Settings = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     const d = defaults();
+    // Roblox's default camera FOV is 70; move people still on our old default (75) to it.
+    if (s.fov === 75) s.fov = 70;
     return { ...d, ...s, keys: { ...d.keys, ...(s.keys ?? {}) } };
   } catch { return defaults(); }
 })();

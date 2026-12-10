@@ -1,3 +1,4 @@
+import { ECONOMY } from '../constants';
 import type { UpgradeDef } from './types';
 import { S } from './sources';
 
@@ -99,7 +100,7 @@ export const FALLBACK_PRICE = 150;
 
 export function upgradePrice(def: UpgradeDef, stack: number, playerCount: number, difficulty: 'casual' | 'standard' | 'extreme', solo: boolean): number {
   const base = def.basePrice[Math.min(stack, def.basePrice.length - 1)] ?? FALLBACK_PRICE;
-  let p = Math.ceil(base * Math.sqrt(Math.max(1, playerCount)));
+  let p = Math.ceil(base * ECONOMY.priceMult * Math.sqrt(Math.max(1, playerCount)));
   // Extreme +15% (not applied solo). Casual uses per-item cheaper prices in the
   // original; only a few are documented, so Casual currently uses Standard prices.
   if (difficulty === 'extreme' && !solo) p = Math.ceil(p * 1.15);

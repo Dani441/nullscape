@@ -37,10 +37,10 @@ Sources: Roblox Wiki, NamuWiki/Others, official wiki: Beacon, Tiles; Gamezebo ho
 |---|---|---|
 | Gifts | Required to open the beacon. Each grants 1 XP and 0.15 Tripcoins at level end. | ✅ Same values. |
 | Golden Gifts | Collected during collapse; spent on upgrades (and some altars). | ✅ Team-shared pool. |
-| Golden Gift value | 1 each × the Golden Gift multiplier (NamuWiki). | ✅ |
+| Golden Gift value | 1 each × the Golden Gift multiplier (NamuWiki). | **Deviation (owner's choice):** 3 each, because our levels hold fewer gifts than the original. |
 | Gift yield | Business License +25 %/stack, LAP 2 +25 %, Greed ×2, Altar of Curses, etc. | `goldYield()` in `rules.ts`. |
 | Tripcoins | Lobby currency for classes and cosmetics, paid per level only if someone beaconed. Casual ×0.8, Extreme ×1.5. | ✅ Persisted per guest profile (Postgres or memory). Cosmetics not implemented. |
-| Upgrade price scaling | `ceil(base × √players)`, ÷1.125 in Party+, ×1.15 on Extreme. | ✅ (Party+ mode not implemented). |
+| Upgrade price scaling | `ceil(base × √players)`, ÷1.125 in Party+, ×1.15 on Extreme. | ✅ plus an owner-chosen ×0.6 on every price (`ECONOMY.priceMult`). Party+ not implemented. |
 
 **Interpretation:** the original shows a single Golden Gift counter and scales prices by √players, which
 implies a shared team wallet; this project treats Golden Gifts as shared and upgrades as team-wide.
@@ -104,8 +104,10 @@ All rows implemented. Casual's per-item cheaper prices are only partly documente
 | Camera | Roblox third-person (mouse) | Third-person orbit; pointer-lock mouse look; touch drag |
 | Altars | Not documented | F / USE button (our choice) |
 
-Exact walk/jump numbers are not public. Ours (in `constants.ts`): walk 7.5, sprint 11.5 u/s, jump
-≈1.9 u high, gravity 24. Movement uses Rapier's kinematic character controller.
+Exact walk/jump numbers are not public. Ours (in `constants.ts`): walk 5.6, sprint 8.6 u/s, jump ≈2.0 u high
+with gravity 50 u/s² (≈0.57 s airtime, close to Roblox's default 196.2 studs/s² feel), near-full air control,
+and holding jump re-jumps on landing as in Roblox. Camera: FOV 70 (Roblox default), scroll-wheel zoom.
+Movement uses Rapier's kinematic character controller.
 
 ## 7. Classes
 

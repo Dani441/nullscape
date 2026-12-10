@@ -4,7 +4,7 @@
  * streamed to the server, which validates it and owns every shared outcome.
  */
 import * as THREE from 'three';
-import { MOVE } from '@shared/constants';
+import { MOVE, VSCALE } from '@shared/constants';
 import type { ClassId } from '@shared/content/types';
 import type { Anim, Vec3 } from '@shared/protocol';
 import type { LevelLayout, Rail } from '@shared/levelgen';
@@ -54,6 +54,10 @@ export class LocalPlayer {
   // class state
   charging = false; chargeDir = new THREE.Vector3(); chargeT = 0; chargeCd = 0; platformT = 0; onPlatform = false;
   diving = false; diveCd = 0; diveGroundT = 0; diveJump = false;
+  /** One dive per airtime; restored on landing, jump pads and grapple points. */
+  diveReady = true;
+  /** Bonked by diving into a wall: movement is limited until the feet touch the ground. */
+  bonked = false;
   spirit = false; statue: THREE.Vector3 | null = null; statueVy = 0; spiritMeter = 8; spiritMax = 8;
   hook: THREE.Vector3 | null = null; ropeLen = 0; reelCd = 0; reeling = false;
   gliding = false; glideMeter = 4; glideMax = 4;
@@ -139,9 +143,9 @@ export class LocalPlayer {
     let jumpV = MOVE.jumpVelocity * (has('advanced_gravity_coil') ? 1.12 : 1) * (this.spirit ? 1.25 : 1);
 
     // ---------- ground state
-    if (this.grounded) { this.coyote = MOVE.coyoteTime; this.airJumps = maxAir; this.highriseBonus.clear(); this.quickDrop = false; }
+    if (this.grounded) { this.coyote = MOVE.coyoteTime; this.airJumps = maxAir; this.highriseBonus.clear(); this.quickDrop = false; this.bonked = false; if (!this.diving) this.diveReady = true; }
     else this.coyote -= dt;
-    if (input.pressed('jump')) this.jumpBuf = MOVE.jumpBuffer; else this.jumpBuf -= dt;
+    if (input.pressed('jump') || (input.isHeld('jump') && this.grounded && !this.diving)) this.jumpBuf = MOVE.jumpBuffer; else this.jumpBuf -= dt;
     const canJump = this.concussedUntil < t;
 
     // ---------- abilities
@@ -150,7 +154,7 @@ export class LocalPlayer {
     const altPressed = !heavy && input.pressed('alt');
     const abilityHeld = !heavy && input.isHeld('ability');
     const altHeld = input.isHeld('alt');
-    const abilitiesOk = !fleshed && cls !== 'prisoner' && this.stunUntil < t;
+    const abilitiesOk = !fleshed && cls !== 'prisoner' && this.stunUntil < t && !this.bonked;
     const hourglass = has('miniature_hourglass');
     const ninja = has('ninja_belt');
 
@@ -161,7 +165,7 @@ export class LocalPlayer {
         if (abilityPressed && !this.charging && this.grounded && this.chargeCd <= 0) {
           this.charging = true; this.chargeT = 0; this.platformT = 0; this.chargeDir.copy(aimVec).normalize(); audio.play('ability');
         } else if (abilityPressed && !this.charging && !this.grounded) {
-          this.vel.y = -32; this.quickDrop = true; this.abilityPulse = 0.4; audio.play('ability');
+          this.vel.y = -32 * VSCALE; this.quickDrop = true; this.abilityPulse = 0.4; audio.play('ability');
         }
         const touchToggle = input.layout === 'touch';
         if (this.charging) {
@@ -172,22 +176,28 @@ export class LocalPlayer {
           this.facing = Math.atan2(this.chargeDir.x, this.chargeDir.z);
           const platLimit = (hourglass ? 1.4 : 1.0) * 1.1;
           this.onPlatform = !this.grounded && (altHeld || (ninja && this.onPlatform)) && this.platformT < platLimit;
-          if (this.onPlatform) { this.platformT += dt; this.vel.y = has('shark_tail') ? 2.5 : 0; }
+          if (this.onPlatform) { this.platformT += dt; this.vel.y = has('shark_tail') ? 2.5 * VSCALE : 0; }
           if (!stillHeld || this.chargeT > 2.2 || (!this.grounded && !this.onPlatform && !ninja && this.coyote < 0)) this.endCharge(hourglass);
         }
         break;
       }
       case 'diver': {
+        // Dive: a fast forward lunge, once per airtime (wiki: Diver). Powered dives (Ninja Belt) are
+        // faster and scale with movement-speed upgrades. Speeds are tuned (not published).
         const tryDive = (powered: boolean) => {
+          if (!this.diveReady || this.diveCd > 0 || this.diving) return;
           const h = Math.hypot(this.vel.x, this.vel.z);
-          const sp = powered ? Math.max(17, h * 1.35) : Math.max(13, h * 1.1);
+          const base = MOVE.sprintSpeed * mult;
+          const sp = powered ? Math.max(h * 1.45, base * 2.5) : Math.max(h * 1.2, base * 1.85);
           this.vel.x = aimVec.x * sp; this.vel.z = aimVec.z * sp;
-          this.vel.y = this.grounded ? 6 : Math.max(this.vel.y, powered ? 3 : 2);
+          this.vel.y = this.grounded ? 7.5 : Math.max(this.vel.y, 4.5);
           this.facing = Math.atan2(aimVec.x, aimVec.z);
-          this.diving = true; this.diveJump = true; this.diveCd = 0.9; this.diveGroundT = 0; audio.play('ability');
+          this.diving = true; this.diveJump = true; this.diveReady = false; this.diveCd = 0.3; this.diveGroundT = 0;
+          this.grounded = false; this.coyote = 0;
+          audio.play('ability');
         };
-        if (abilityPressed && this.diveCd <= 0) tryDive(false);
-        if (altPressed && ninja && this.diveCd <= 0) tryDive(true);
+        if (abilityPressed) tryDive(false);
+        if (altPressed && ninja) tryDive(true);
         break;
       }
       case 'spirit': {
@@ -231,7 +241,7 @@ export class LocalPlayer {
       if (this.jumpBuf > 0 || this.orb.t > 2.5) {
         const dir = moving ? wish : fwd;
         const boost = 20 * (has('better_jump_pads') ? 1.35 : 1);
-        this.vel.set(dir.x * boost, 7, dir.z * boost);
+        this.vel.set(dir.x * boost, 7 * VSCALE, dir.z * boost); this.diveReady = true;
         this.orbCd.set(this.orb.idx, t + 1.2); this.orb = null; this.jumpBuf = 0; this.airJumps = maxAir; audio.play('pad');
       }
     } else {
@@ -241,11 +251,14 @@ export class LocalPlayer {
       else if (this.gliding) { const gdir = moving ? wish : fwd; target.copy(gdir).multiplyScalar(11); }
       else if (this.wantedStopT > 0) target.set(0, 0, 0);
       else target.copy(wish).multiplyScalar(speed * wishLen);
-      if (this.diving && !this.grounded) {
-        // Dives keep momentum; slight steering.
+      if (this.diving) {
+        // Dives keep their momentum with some steering; on landing they slide briefly (jump to bounce).
         const h = new THREE.Vector3(this.vel.x, 0, this.vel.z);
-        if (moving) h.lerp(wish.clone().multiplyScalar(h.length()), Math.min(1, dt * 1.2));
+        if (moving) h.lerp(wish.clone().multiplyScalar(h.length()), Math.min(1, dt * (this.grounded ? 1.5 : 2.6)));
+        if (this.grounded) h.multiplyScalar(Math.max(0, 1 - dt * 2.2));
         this.vel.x = h.x; this.vel.z = h.z;
+      } else if (this.bonked) {
+        this.vel.x *= Math.max(0, 1 - dt * 2.5); this.vel.z *= Math.max(0, 1 - dt * 2.5);
       } else if (this.stunUntil > t) {
         this.vel.x *= Math.max(0, 1 - dt * 4); this.vel.z *= Math.max(0, 1 - dt * 4);
       } else if (this.charging || this.gliding || has('matrix_tetrahedron') && this.grounded) {
@@ -271,18 +284,18 @@ export class LocalPlayer {
         if (groundJump) {
           if (this.charging && ninja) { this.vel.y = jumpV * 1.05; this.endCharge(hourglass); }
           else this.vel.y = jumpV;
-          if (this.diving && this.diveGroundT < 0.25) {
-            // Diver bounce: hold forward to keep speed, hold back to stop.
-            if (my < -0.3) { this.vel.x *= 0.2; this.vel.z *= 0.2; this.diving = false; }
-            else { this.vel.x *= 0.92; this.vel.z *= 0.92; }
+          if (this.diving) {
+            // Diver bounce (jump while landing from a dive): hold forward to keep the speed, hold back to stop.
+            if (my < -0.3) { this.vel.x *= 0.15; this.vel.z *= 0.15; }
+            this.diving = false; this.diveReady = true;
           }
           this.coyote = 0; this.jumpBuf = 0; audio.play('jump');
         } else if (this.diving && this.diveJump) {
-          // Jump out of a dive mid-air (one per dive): keeps most of the dive's speed.
+          // Jump out of a dive mid-air (one per dive): gains a little height and speed.
           this.diveJump = false; this.diving = false;
-          this.vel.y = jumpV; this.vel.x *= 0.9; this.vel.z *= 0.9; this.jumpBuf = 0; audio.play('airjump');
+          this.vel.y = jumpV * 1.05; this.vel.x *= 1.08; this.vel.z *= 1.08; this.jumpBuf = 0; audio.play('airjump');
         } else if (this.hook) {
-          this.hook = null; this.vel.y = Math.max(this.vel.y, 0) + 6; this.jumpBuf = 0;
+          this.hook = null; this.vel.y = Math.max(this.vel.y, 0) + 6 * VSCALE; this.jumpBuf = 0;
         } else if (this.airJumps > 0 && (!this.charging || ninja)) {
           this.airJumps--; this.vel.y = jumpV * 0.95; this.jumpBuf = 0; audio.play('airjump');
           if (this.gliding) { this.vel.x *= 1.3; this.vel.z *= 1.3; }
@@ -292,7 +305,7 @@ export class LocalPlayer {
 
       // ---------- gravity
       if (this.gliding) { this.vel.y = Math.max(this.vel.y - gravity * dt, -2.2); }
-      else if (!(this.charging && this.onPlatform)) this.vel.y -= gravity * dt;
+      else if (!(this.charging && this.onPlatform)) this.vel.y -= gravity * dt * (this.diving && !this.grounded ? 0.8 : 1);
       this.vel.y = Math.max(this.vel.y, -MOVE.maxFallSpeed);
 
       // ---------- grapple rope / reel
@@ -304,7 +317,7 @@ export class LocalPlayer {
           const dir = d.clone().multiplyScalar(-1 / dist);
           this.vel.copy(dir.multiplyScalar(22));
           this.ropeLen = Math.min(this.ropeLen, dist);
-          if (dist < 1.6) { this.hook = null; this.reelCd = 0.75; this.vel.y += 6; }
+          if (dist < 1.6) { this.hook = null; this.reelCd = 0.75; this.vel.y += 6 * VSCALE; }
         } else if (dist > this.ropeLen) {
           const radial = d.multiplyScalar(1 / dist);
           const vr = this.vel.dot(radial);
@@ -326,11 +339,17 @@ export class LocalPlayer {
       this.vel.y = 0;
     }
     if (this.diving) {
-      if (this.physics.blockedSide) { // bonk
-        this.vel.set(-this.vel.x * 0.15, 3, -this.vel.z * 0.15); this.diving = false; this.stunUntil = t + 0.6; this.diveCd = 1.4; audio.play('land', 1);
+      // Bonk only on a real wall straight ahead (not on ledges/landings), and only in the air.
+      const hv = new THREE.Vector3(this.vel.x, 0, this.vel.z);
+      const wall = !this.grounded && this.physics.blockedSide && hv.lengthSq() > 1 && (() => {
+        const o = this.pos.clone(); o.y += CENTER_OFFSET; const hit = this.physics.raycast(o, hv.normalize(), MOVE.playerRadius + 0.45);
+        return !!hit;
+      })();
+      if (wall) {
+        this.vel.set(-this.vel.x * 0.2, 3 * VSCALE, -this.vel.z * 0.2); this.diving = false; this.bonked = true; audio.play('land', 1);
       } else if (this.grounded) {
         this.diveGroundT += dt;
-        if (this.diveGroundT > 0.25) { this.diving = false; this.vel.x *= 0.5; this.vel.z *= 0.5; }
+        if (this.diveGroundT > 0.3) { this.diving = false; this.diveReady = true; }
       }
     }
     if (this.charging && this.physics.blockedSide) this.endCharge(hourglass);
@@ -369,7 +388,7 @@ export class LocalPlayer {
     if (fling) {
       const d = spiritPos.sub(body); d.y = 0;
       const len = d.length();
-      if (len > 0.1) { d.normalize(); this.vel.set(d.x * Math.min(26, len * 1.6), 6, d.z * Math.min(26, len * 1.6)); }
+      if (len > 0.1) { d.normalize(); this.vel.set(d.x * Math.min(26, len * 1.6), 6 * VSCALE, d.z * Math.min(26, len * 1.6)); }
     } else this.vel.set(0, 0, 0);
     this.statue = null; this.spirit = false;
     this.spiritMeter = Math.max(0, this.spiritMeter - this.spiritMax * 0.2);
@@ -409,13 +428,13 @@ export class LocalPlayer {
     for (const p of env.pads()) {
       if (p.kind === 'pad') {
         if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 0.95 && this.pos.y >= p.y - 0.4 && this.pos.y <= p.y + 0.7 && this.vel.y <= 2) {
-          this.vel.y = p.power * (better ? 1.25 : 1); this.airJumps = maxAir; this.diving = false; this.gliding = false; audio.play('pad');
+          this.vel.y = p.power * (better ? 1.25 : 1); this.airJumps = maxAir; this.diving = false; this.diveReady = true; this.gliding = false; audio.play('pad');
         }
       } else {
         const c = this.pos.clone(); c.y += CENTER_OFFSET;
         const r = env.upgrades.includes('larger_grapple_points') ? 0.9 : 0.55;
         if (c.distanceTo(tmp.set(p.x, p.y, p.z)) < r + 0.6 && this.vel.y <= 4) {
-          this.vel.y = p.power * (better ? 1.2 : 1); this.airJumps = maxAir; audio.play('pad');
+          this.vel.y = p.power * (better ? 1.2 : 1); this.airJumps = maxAir; this.diveReady = true; audio.play('pad');
         }
       }
     }
@@ -455,7 +474,7 @@ export class LocalPlayer {
     R.s += R.dir * sp * dt;
     if (R.s <= 0 || R.s >= R.total || this.jumpBuf > 0) {
       const tan = this.railTangent(R);
-      this.vel.set(tan.x * sp * R.dir, this.jumpBuf > 0 ? jumpV : 2, tan.z * sp * R.dir);
+      this.vel.set(tan.x * sp * R.dir, this.jumpBuf > 0 ? jumpV : 2 * VSCALE, tan.z * sp * R.dir);
       this.rail = null; this.railCd = 0.5; this.jumpBuf = 0;
       return;
     }
@@ -489,8 +508,10 @@ export class LocalPlayer {
   }
   private wantedish() { return false; }
 
+  /** Server launches are written for the old gravity; vertical parts are scaled to keep their height. */
   applyImpulse(v: Vec3, set = false) {
-    if (set) this.vel.set(v[0], v[1], v[2]); else this.vel.add(new THREE.Vector3(v[0], v[1], v[2]));
+    const y = v[1] * VSCALE;
+    if (set) this.vel.set(v[0], y, v[2]); else this.vel.add(new THREE.Vector3(v[0], y, v[2]));
     this.rail = null; this.orb = null; this.grounded = false;
   }
 

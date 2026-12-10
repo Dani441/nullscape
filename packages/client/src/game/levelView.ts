@@ -338,12 +338,14 @@ export class LevelView {
 
   private setGiftColors(gold: boolean) {
     const T = this.theme;
-    const body = new THREE.Color(gold ? 0xffcf4d : T.gift);
-    const rib = new THREE.Color(gold ? 0xffffff : T.accent);
+    // Purple gifts with a lighter purple ribbon (owner's choice); gold during the collapse.
+    const body = new THREE.Color(gold ? 0xffcf4d : 0x5b1fb8);
+    const rib = new THREE.Color(gold ? 0xffffff : 0xd9b8ff);
+    void T;
     for (let i = 0; i < this.layout.gifts.length; i++) { this.giftBody.setColorAt(i, body); this.giftRibbon.setColorAt(i * 2, rib); this.giftRibbon.setColorAt(i * 2 + 1, rib); }
     if (this.giftBody.instanceColor) this.giftBody.instanceColor.needsUpdate = true;
     if (this.giftRibbon.instanceColor) this.giftRibbon.instanceColor.needsUpdate = true;
-    (this.giftBody.material as THREE.MeshStandardMaterial).emissive.set(gold ? 0x664400 : 0x000000);
+    (this.giftBody.material as THREE.MeshStandardMaterial).emissive.set(gold ? 0x664400 : 0x2a0a66);
   }
 
   hideGift(id: number) { this.hiddenGifts.add(id); }

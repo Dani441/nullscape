@@ -14,22 +14,33 @@ export const MOVE = {
   /** Ice tiles stay slippery on purpose (original mechanic). */
   iceAccel: 9,
   iceDecel: 2.5,
-  /** Strong air steering, and air braking when no direction is held, so jumps don't drift. */
-  airAccel: 55,
-  airBrake: 30,
-  graceWingsAirAccel: 110,
-  jumpVelocity: 9.6,
-  gravity: 24,
-  maxFallSpeed: 45,
+  /** Roblox-style air control: Humanoids steer almost as well in the air as on the ground. */
+  airAccel: 120,
+  airBrake: 45,
+  graceWingsAirAccel: 200,
+  /**
+   * Roblox-like snappy jumps: default Roblox gravity is 196.2 studs/s² with a ~7 stud jump (≈0.5 s
+   * airtime). With 1 stud ≈ 0.28–0.36 u we use g = 50 u/s² and
+   * jump height ≈2.0 u (0.57 s airtime); the previous floaty values were g = 24 with 0.8 s airtime.
+   */
+  jumpVelocity: 14.2,
+  gravity: 50,
+  maxFallSpeed: 65,
   coyoteTime: 0.12,
   jumpBuffer: 0.12,
   playerRadius: 0.4,
   playerHeight: 1.8,
   /** Below this Y the player is in the void. */
   voidY: -60,
-  jumpPadVelocity: 19,
-  grapplePointVelocity: 26,
+  jumpPadVelocity: 27.4,
+  grapplePointVelocity: 37.5,
 };
+
+/**
+ * Vertical velocities written for the old gravity (24) are multiplied by this, so launches
+ * (Bell rings, Springer shockwaves, Seamine blasts, hooks, orbs…) keep the same height.
+ */
+export const VSCALE = Math.sqrt(MOVE.gravity / 24);
 
 export const NET = {
   tickRate: 20,
@@ -41,12 +52,19 @@ export const NET = {
 
 export const GIFT = {
   pickupRadius: 1.1,
-  /** One Golden Gift is worth 1 before the yield multiplier (NamuWiki: Golden Gifts). */
-  goldValue: 1,
+  /**
+   * The original's Golden Gift is worth 1 before the yield multiplier (NamuWiki: Golden Gifts), but its
+   * levels hold far more gifts than ours. Owner-tuned so upgrades are reachable: each Golden Gift is
+   * worth 3 here (see also ECONOMY.priceMult).
+   */
+  goldValue: 3,
   tripcoinsPerGift: 0.15,
 };
 
 export const TRIPMINE = { radius: 0.55 };
+
+/** Owner-tuned economy: every upgrade price is multiplied by this (documented base prices × 0.6). */
+export const ECONOMY = { priceMult: 0.6 };
 
 /**
  * Seamines (progression event, level 10 / 15 on Casual). Size, fuse and blast radii are not
@@ -56,7 +74,8 @@ export const TRIPMINE = { radius: 0.55 };
 export const SEAMINE = { radius: 1.35, fuse: 1.1, killRadius: 3.6, knockRadius: 7.5, knockSpeed: 18, chaseSpeed: 6.5 };
 
 /** Maximum horizontal distance coverable by one plain jump from flat ground at walk speed. */
-export function maxJumpReach(heightDelta: number, speed = MOVE.walkSpeed): number {
+/** Players sprint almost all the time in Nullscape, so reach assumes between walk and sprint speed. */
+export function maxJumpReach(heightDelta: number, speed = (MOVE.walkSpeed + MOVE.sprintSpeed) / 2): number {
   // Solve y(t) = v t - g t^2 / 2 = heightDelta for the descending root.
   const v = MOVE.jumpVelocity;
   const g = MOVE.gravity;

@@ -13,7 +13,7 @@ import { net } from '../net';
 import { input } from '../input';
 import { audio } from '../audio';
 import { app } from '../state';
-import { settings } from '../settings';
+import { saveSettings, settings } from '../settings';
 import { Renderer } from './renderer';
 import { Physics, initPhysics, CENTER_OFFSET } from './physics';
 import { LocalPlayer } from './localPlayer';
@@ -103,7 +103,17 @@ export class Game {
     this.giftArrow.lookAt(best.x, best.y, best.z);
   }
 
+  /** Roblox-style scroll zoom for the third-person camera. */
+  private wheelZoom() {
+    this.r.renderer.domElement.addEventListener('wheel', (e) => {
+      settings.camDist = Math.max(2.5, Math.min(14, (settings.camDist || 6) * (e.deltaY > 0 ? 1.12 : 1 / 1.12)));
+      clearTimeout(this.zoomSave); this.zoomSave = window.setTimeout(saveSettings, 400);
+    }, { passive: true });
+  }
+  private zoomSave = 0;
+
   async init() {
+    this.wheelZoom();
     await initPhysics();
     this.physics = new Physics();
     this.me = new LocalPlayer(this.physics);
@@ -455,7 +465,7 @@ export class Game {
     focus.y += 1.6;
     this.camTarget.lerp(focus, Math.min(1, dt * 18));
     if (this.camTarget.distanceTo(focus) > 6) this.camTarget.copy(focus);
-    const dist = 7.5;
+    const dist = Math.max(2.5, Math.min(14, settings.camDist || 6));
     const dir = new THREE.Vector3(Math.sin(this.me.camYaw) * Math.cos(this.me.camPitch), Math.sin(this.me.camPitch), Math.cos(this.me.camYaw) * Math.cos(this.me.camPitch));
     let d = dist;
     const hit = this.physics.raycast(this.camTarget, dir.clone().multiplyScalar(-1), dist);
